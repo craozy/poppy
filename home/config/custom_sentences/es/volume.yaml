@@ -1,0 +1,21 @@
+language: es
+intents:
+  VolumeSet:
+    data:
+      - sentences:
+          - "<set> [el|tu] volumen (a|al|en) [un|el] {volume}[[ ](%|por ciento)]"
+          - "<set> (a|al|en) [un|el] {volume}[[ ](%|por ciento)] [de] [el|tu] volumen"
+          - "[el|tu] volumen (a|al|en) [un|el] {volume}[[ ](%|por ciento)]"
+  VolumeUp:
+    data:
+      - sentences: ["(sub(í|i|e|ir)|aument(á|a|ar)) [el|tu] volumen", "[habl(á|a)] más (fuerte|alto)"]
+  VolumeDown:
+    data:
+      - sentences: ["(baj(á|a|ar)|disminu(í|ir|ye)) [el|tu] volumen", "[habl(á|a)] más (bajo|despacio)"]
+lists:
+  volume:
+    range:
+      from: 10
+      to: 100
+expansion_rules:
+  set: "(cambi(á|a|é|e|ar)|pon|pon(é|e|er|ga)|sub(í|i|e|ir|ió|io)|baj(á|a|ar|ó|o)|dej(á|a|ar))"

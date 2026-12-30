@@ -1,0 +1,118 @@
+# Waveshare 1.85C V2 (Rev2.0)
+substitutions:
+  screen_model: JC3636W518V2
+
+# Checked on the board: touch arrives rotated 180° from the image.
+touchscreen:
+  - id: !extend touch_panel
+    transform:
+      mirror_x: true
+      mirror_y: true
+
+esphome:
+  on_boot:
+    # Right before starting the codecs: wait until the bus answers well 3 times in a row.
+    # Measured at 50 kHz (worst case): without this 16 of 20 boots failed; with it, 0 of 16.
+    - priority: 601
+      then:
+        - lambda: |-
+            const uint8_t log = 0xFD;
+            uint8_t v;
+            int streak = 0, failures = 0;
+            for (int i = 0; i < 40 && streak < 3; i++) {
+              if (id(i2c_bus).write_readv(0x18, &log, 1, &v, 1) == i2c::ERROR_OK) streak++;
+              else { streak = 0; failures++; delay(5); }
+            }
+            if (failures > 0) ESP_LOGW("bus", "bus probe with %d failures", failures);
+    # Even so, a codec sometimes rejects its initial setup: repeat it instead of rebooting the board.
+    - priority: 599
+      then:
+        - lambda: |-
+            auto retry = [](Component *c, const char *name) {
+              for (int i = 1; i <= 15 && c->is_failed(); i++) {
+                delay(20);
+                c->reset_to_construction_state();
+                c->setup();
+                if (!c->is_failed()) ESP_LOGW("bus", "%s started on retry %d", name, i);
+              }
+            };
+            retry(id(output_codec), "sound output");
+            retry(id(input_codec), "microphone");
+    # Safety net: better to reboot than to be left without sound, microphone or touch.
+    # If the failure is permanent, ESPHome enters safe mode after 10 attempts.
+    - priority: -200
+      then:
+        - delay: 2s
+        - if:
+            condition:
+              lambda: return id(output_codec).is_failed() || id(input_codec).is_failed() || id(touch_panel).is_failed();
+            then:
+              - logger.log:
+                  level: ERROR
+                  format: "A chip did not start: rebooting the board"
+              - delay: 500ms
+              - lambda: App.safe_reboot();
+
+i2s_audio:
+  - id: audio_bus
+    i2s_lrclk_pin: GPIO38
+    i2s_bclk_pin: GPIO48
+    i2s_mclk_pin: GPIO2
+
+audio_dac:
+  - platform: es8311
+    id: output_codec
+    bits_per_sample: 16bit
+    sample_rate: 48000
+
+audio_adc:
+  - platform: es7210
+    id: input_codec
+    bits_per_sample: 16bit
+    sample_rate: 16000
+
+switch:
+  - platform: gpio
+    id: amplifier
+    internal: true
+    pin: GPIO15
+    restore_mode: ALWAYS_OFF
+
+microphone:
+  - platform: i2s_audio
+    id: mic
+    i2s_audio_id: audio_bus
+    i2s_din_pin: GPIO39
+    adc_type: external
+    channel: right
+    pdm: false
+    sample_rate: 16000
+    bits_per_sample: 16bit
+
+speaker:
+  - platform: i2s_audio
+    id: loudspeaker
+    i2s_audio_id: audio_bus
+    i2s_dout_pin: GPIO47
+    dac_type: external
+    channel: mono
+    sample_rate: 48000
+    audio_dac: output_codec
+
+# The codec jumps when it starts and stops, and with the amplifier on that is heard as a thump. It is turned on only
+# once the codec is running (the first 50 ms are silence) and off as soon as it finishes.
+interval:
+  - interval: 8ms
+    then:
+      - lambda: |-
+          static uint32_t since = 0;
+          const bool playing = id(loudspeaker).is_running();
+          if (!playing) {
+            since = 0;
+            if (id(amplifier).state) id(amplifier).turn_off();
+          } else if (since == 0) {
+            since = millis();
+          } else if (!id(amplifier).state && millis() - since >= 20) {
+            id(amplifier).turn_on();
+            ESP_LOGD("sound", "amplifier on after %u ms", (unsigned) (millis() - since));
+          }

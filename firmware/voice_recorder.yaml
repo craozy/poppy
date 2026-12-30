@@ -1,0 +1,80 @@
+# Temporary: records the user's voice to train the wake word. Streams the microphone over the local network to tests/voice_recorder.py.
+# Hold a finger on the face: 1) name from nearby, 2) name from afar, 3) any talk. Flash poppy.yaml again afterwards.
+packages:
+  all: !include poppy.yaml
+
+esphome:
+  includes:
+    - <lwip/sockets.h>
+
+globals:
+  - {id: target, type: uint32_t, initial_value: "0"}
+  - {id: streaming, type: int, initial_value: "0"}
+  - {id: round, type: int, initial_value: "0"}
+  - {id: turn, type: int, initial_value: "0"}
+
+api:
+  actions:
+    # The PC announces its address; with test=true the board sends 3 seconds.
+    - action: voice_recorder
+      variables: {ip: string, test: bool}
+      then:
+        - lambda: |-
+            id(target) = inet_addr(ip.c_str());
+            id(round) = 0;
+            if (test) id(record_voice).execute(9, 1, 3000);
+
+microphone:
+  - id: !extend mic
+    on_data:
+      - lambda: |-
+          if (id(streaming) == 0 || id(target) == 0) return;
+          static int s = -1;
+          if (s < 0) s = lwip_socket(AF_INET, SOCK_DGRAM, 0);
+          sockaddr_in a{};
+          a.sin_family = AF_INET; a.sin_port = htons(5055); a.sin_addr.s_addr = id(target);
+          uint8_t packet[1025];
+          packet[0] = id(streaming);
+          for (size_t i = 0; i < x.size(); i += 1024) {
+            const size_t n = std::min<size_t>(1024, x.size() - i);
+            memcpy(packet + 1, x.data() + i, n);
+            lwip_sendto(s, packet, n + 1, 0, (sockaddr *) &a, sizeof(a));
+          }
+
+script:
+  - id: !extend long_press
+    then:
+      - lambda: |-
+          if (face::view.page != face::P_FACE || id(phase) != 0) return;
+          id(was_long_press) = true;
+          if (id(target) == 0) { id(show_error).execute("La PC no está lista"); return; }
+          id(round) = id(round) % 3 + 1;
+          id(record_voice).execute(id(round), id(round) == 3 ? 1 : 12, id(round) == 3 ? 40000 : 2800);
+
+  - id: record_voice
+    mode: single
+    parameters: {part: int, times: int, every: int}
+    then:
+      - lambda: |-
+          id(reply_text) = part == 1 ? "De cerca. Preparate..." : part == 2 ? "Alejate dos metros. Preparate..." : part == 3 ? "Ahora charla. Preparate..." : "Prueba";
+          id(set_phase).execute(3);
+      - delay: !lambda "return part == 2 ? 6000 : part == 9 ? 800 : 3000;"
+      - microphone.capture: mic
+      - lambda: |-
+          id(streaming) = part;
+          id(turn) = 0;
+      - repeat:
+          count: !lambda return times;
+          then:
+            - lambda: |-
+                id(turn)++;
+                id(reply_text) = part == 3 ? "Hablá de lo que quieras 40 segundos, sin decir Poppy" : "Decí: Hola Poppy. " + to_string(id(turn)) + " de " + to_string(times);
+                id(set_phase).execute(3);
+            - delay: !lambda return every;
+      - lambda: id(streaming) = 0;
+      - microphone.stop_capture: mic
+      - lambda: |-
+          id(reply_text) = part == 1 ? "Listo. Apretá de nuevo para la parte 2" : part == 2 ? "Listo. Apretá de nuevo para la parte 3" : part == 3 ? "Terminaste. Gracias!" : "Prueba lista";
+          id(set_phase).execute(3);
+      - delay: 4s
+      - script.execute: {id: set_phase, fresh: 0}

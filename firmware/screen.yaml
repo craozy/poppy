@@ -1,0 +1,249 @@
+# Animated face, buttons, gestures and brightness. The drawing and the pure logic are in face.h, panel.h and renderer.h.
+esphome:
+  includes:
+    - face.h
+    - panel.h
+    - renderer.h
+    - board_canvas.h
+  on_boot:
+    - priority: -50
+      then:
+        - text_sensor.template.publish: {id: screen_request, state: "0|ready"}
+
+font:
+  - {id: font_clock, file: "gfonts://Figtree@600", size: 36, bpp: 4, glyphs: "0123456789:-"}
+  - {id: font_clock_large, file: "gfonts://Figtree@600", size: 56, bpp: 4, glyphs: "0123456789:-%"}
+  - {id: font_degrees, file: "gfonts://Figtree@600", size: 82, bpp: 4, glyphs: "0123456789°"}
+  - {id: font_title, file: "gfonts://Figtree@600", size: 28, bpp: 4, glyphsets: [GF_Latin_Core]}
+  - {id: font_reply, file: "gfonts://Figtree@600", size: 24, bpp: 4, glyphsets: [GF_Latin_Core], glyphs: "²³₂½¼→≤≥µ"}
+  - {id: font_detail, file: "gfonts://Figtree@600", size: 16, bpp: 4, glyphsets: [GF_Latin_Core], glyphs: "²"}
+
+time:
+  - platform: homeassistant
+    id: house_clock
+
+globals:
+  - id: last_used
+    type: uint32_t
+    initial_value: "0"
+  - id: asleep
+    type: bool
+    initial_value: "false"
+  # If it was asleep when it started listening, show it waking up.
+  - id: just_woke
+    type: bool
+    initial_value: "false"
+  - {id: x_start, type: int, initial_value: "0"}
+  - {id: was_long_press, type: bool, initial_value: "false"}
+  - {id: y_start, type: int, initial_value: "0"}
+  - {id: x_end, type: int, initial_value: "0"}
+  - {id: y_end, type: int, initial_value: "0"}
+  - id: worst_frame
+    type: uint32_t[6]
+
+# The board only asks ("12|ac|set|25,cool"): Home Assistant checks and executes. See "Screen requests" there.
+# The number always changes, so two equal requests in a row count as two.
+text_sensor:
+  - {platform: template, id: screen_request, name: Screen request, icon: "mdi:gesture-tap", update_interval: never}
+  - {platform: homeassistant, id: ha_light, entity_id: sensor.screen_light, on_value: [{lambda: "face::view.receive_state(0, x);"}]}
+  - {platform: homeassistant, id: ha_ac, entity_id: sensor.screen_ac, on_value: [{lambda: "face::view.receive_state(1, x);"}]}
+  - {platform: homeassistant, id: ha_living_ac, entity_id: sensor.screen_living_ac, on_value: [{lambda: "face::view.receive_state(2, x);"}]}
+  - {platform: homeassistant, id: ha_robot, entity_id: sensor.screen_robot, on_value: [{lambda: "face::view.receive_state(3, x);"}]}
+  - {platform: homeassistant, id: options_light, entity_id: sensor.screen_light_options, on_value: [{lambda: "face::view.receive_options(0, x);"}]}
+  - {platform: homeassistant, id: options_ac, entity_id: sensor.screen_ac_options, on_value: [{lambda: "face::view.receive_options(1, x);"}]}
+  - {platform: homeassistant, id: options_living_ac, entity_id: sensor.screen_living_ac_options, on_value: [{lambda: "face::view.receive_options(2, x);"}]}
+  - {platform: homeassistant, id: options_robot, entity_id: sensor.screen_robot_options, on_value: [{lambda: "face::view.receive_options(3, x);"}]}
+
+api:
+  actions:
+    # kind: ok, unsure (sent but not confirmed), blocked (on purpose) or failed
+    - action: button_result
+      variables: {button: int, kind: string, number: int}
+      then:
+        - lambda: |-
+            ESP_LOGI("button", "%d: %s", (int) button, kind.c_str());
+            face::view.now = millis();
+            if (button >= 0 && button < 4) face::view.result(button, std::string(kind.c_str()), number);
+    # For tests: just like a finger moving from one point to another.
+    - action: simulate_touch
+      variables: {x0: int, y0: int, x1: int, y1: int}
+      then:
+        - script.execute:
+            id: gesture
+            x0: !lambda return x0;
+            y0: !lambda return y0;
+            x1: !lambda return x1;
+            y1: !lambda return y1;
+
+    - action: simulate_long_press
+      variables: {x: int, y: int}
+      then:
+        - lambda: |-
+            face::view.now = id(last_used) = millis();
+            ESP_LOGI("touch", "held %d,%d = %d", (int) x, (int) y, (int) face::view.hold(x, y));
+
+touchscreen:
+  - id: !extend touch_panel
+    on_touch:
+      - lambda: |-
+          id(x_end) = touch.x;
+          id(y_end) = touch.y;
+          // If it was released an instant ago, it is the same finger: a failed read looks like a release.
+          if (id(release).is_running()) { id(release).stop(); return; }
+          id(x_start) = touch.x;
+          id(y_start) = touch.y;
+          if (!id(asleep)) id(last_used) = millis();  // do not doze off with a finger resting on it
+          id(long_press).execute();
+    on_update:
+      - lambda: |-
+          if (!touches.empty()) { id(x_end) = touches[0].x; id(y_end) = touches[0].y; }
+          if (std::abs(id(x_end) - id(x_start)) > 25 || std::abs(id(y_end) - id(y_start)) > 25) id(long_press).stop();
+    on_release:
+      - script.execute: release
+
+script:
+  # Finger held still on a device: turns it on or off without entering. Releasing does not count as a tap.
+  - id: long_press
+    mode: restart
+    then:
+      - lambda: id(was_long_press) = false;
+      - delay: 600ms
+      - lambda: |-
+          face::view.now = id(last_used) = millis();
+          if (!id(asleep)) id(was_long_press) = face::view.hold(id(x_start), id(y_start));
+
+  - id: release
+    mode: restart
+    then:
+      - delay: 80ms
+      - script.stop: long_press
+      - lambda: if (id(was_long_press)) id(release).stop();
+      - script.execute:
+          id: gesture
+          x0: !lambda return id(x_start);
+          y0: !lambda return id(y_start);
+          x1: !lambda return id(x_end);
+          y1: !lambda return id(y_end);
+
+  - id: gesture
+    mode: queued
+    parameters: {x0: int, y0: int, x1: int, y1: int}
+    then:
+      - lambda: |-
+          const auto g = face::gesture(x0, y0, x1, y1);
+          ESP_LOGI("touch", "%d,%d -> %d,%d gesture=%d", x0, y0, x1, y1, (int) g);
+          id(last_used) = millis();
+          if (id(asleep)) id(wake_up).execute();
+          auto &v = face::view;
+          if (g == face::NO_GESTURE) return;
+          v.now = millis();
+          if (g == face::SWIPE) {
+            // The screen does not change while talking.
+            if (id(phase) == 0 || id(phase) == 4) v.swipe(x1 - x0);
+          } else if (v.page == face::P_FACE) {
+            id(tap).execute();
+          } else {
+            v.tap(x1, y1);
+          }
+          id(redraw).execute();
+
+  - id: wake_up
+    then:
+      - lambda: |-
+          id(asleep) = false;
+          id(just_woke) = true;
+      - light.turn_on: {id: backlight, brightness: 100%, transition_length: 0s}
+
+  - id: fall_asleep
+    then:
+      - lambda: |-
+          id(asleep) = true;
+          face::view.page = face::P_FACE;
+      # Only the light goes off: the microphone keeps waiting for its name.
+      - light.turn_off: {id: backlight, transition_length: 600ms}
+
+interval:
+  - interval: 90ms
+    then:
+      - lambda: |-
+          const uint32_t now = millis();
+          auto &v = face::view;
+          v.now = now;
+          const bool offline = !api::global_api_server->is_connected_with_state_subscription();
+          for (auto &b : v.button) b.offline = offline;
+          v.tick();
+          // Spaced out: the connection batches changes for 100 ms and only the last of two requests in a row would arrive.
+          static uint32_t last_request = 0;
+          if (now - last_request > 250) {
+            const std::string order = v.next_order(!offline);
+            if (!order.empty()) {
+              last_request = now;
+              ESP_LOGI("request", "%s", order.c_str());
+              id(screen_request).publish_state(order);
+            }
+          }
+          const bool busy = id(phase) != 0 || v.busy();
+          if (busy) {
+            id(last_used) = now;
+            if (id(asleep)) id(wake_up).execute();
+            if (id(phase) >= 1 && id(phase) <= 3) v.page = face::P_FACE;
+          } else if (!id(asleep)) {
+            const auto s = face::sleep_state(now - id(last_used));
+            if (s == face::DOZING_OFF) v.page = face::P_FACE;
+            if (s == face::SLEEPING) id(fall_asleep).execute();
+          }
+          if (id(phase) != 1) id(just_woke) = false;
+          id(redraw).execute();
+  # Transitions need more frames than the rest.
+  - interval: 16ms
+    then:
+      - lambda: if (face::renderer.animating()) id(redraw).execute();
+  - interval: 60s
+    then:
+      - lambda: |-
+          auto &c = id(worst_frame);
+          ESP_LOGI("screen", "slowest frame: idle %u, listening %u, thinking %u, replying %u, error %u, transition %u ms",
+                   (unsigned) c[0], (unsigned) c[1], (unsigned) c[2], (unsigned) c[3], (unsigned) c[4], (unsigned) c[5]);
+          for (auto &x : c) x = 0;
+
+display:
+  - id: !extend screen
+    # Only what changed is painted; the rest stays in memory.
+    auto_clear_enabled: false
+    lambda: |-
+      if (face::canvas == nullptr) {
+        face::canvas = new face::BoardCanvas();
+        face::canvas->real = &it;
+        font::Font *const fonts[] = {id(font_clock), id(font_clock_large), id(font_title), id(font_reply), id(font_reply), id(font_detail), id(font_degrees)};
+        std::copy_n(fonts, 7, face::canvas->fonts);
+      }
+      if (!face::canvas->prepare()) { ESP_LOGE("screen", "Not enough memory to draw"); return; }
+      const uint32_t t0 = millis();
+      auto &v = face::view;
+      const int f = id(phase);
+      auto now = id(house_clock).now();
+      const std::string clock_text = now.is_valid() ? now.strftime("%H:%M") : "--:--";
+      v.t = t0 - (f == 0 ? 0 : id(phase_since));
+      const uint32_t unused = t0 - id(last_used);
+      if (f == 1) { v.face = id(just_woke) && v.t < 900 ? face::WAKING : face::LISTENING; v.text = "Te escucho"; }
+      else if (f == 2) { v.face = face::THINKING; v.text = "Pensando"; }
+      else if (f == 3) { v.face = face::REPLYING; v.text = id(reply_text); }
+      else if (f == 4) { v.face = face::ERROR; v.text = id(reply_text); }
+      else if (id(asleep)) { v.face = face::ASLEEP; v.text = clock_text; }
+      else if (face::sleep_state(unused) != face::AWAKE) {
+        v.face = face::DOZING;
+        v.t = unused - face::DOZE_AT;
+        v.text = v.t < 2400 ? "" : v.t < 3200 ? "z" : v.t < 4000 ? "z z" : "z z z";
+      }
+      else if (!id(connected) && t0 > 20000) { v.face = face::ERROR; v.text = "Sin WiFi"; }
+      else { v.face = face::IDLE; v.text = id(connected) ? clock_text : "Conectando"; }
+      v.now = t0;
+      const bool animating = face::renderer.animating();
+      const int frames = face::renderer.frames;
+      face::renderer.draw(*face::canvas, v);
+      const uint32_t took = millis() - t0;
+      if (face::renderer.frames > frames) id(worst_frame)[5] = std::max<uint32_t>(id(worst_frame)[5], took);
+      else if (face::renderer.frames < frames) ESP_LOGI("screen", "prepare: %u ms; the previous one had %d frames", (unsigned) took, frames);
+      else if (!animating)
+      // The first frame of each state paints everything; the pace of the following ones is what matters.
+      if (v.t > 300 || f == 0) id(worst_frame)[f] = std::max<uint32_t>(id(worst_frame)[f], millis() - t0);

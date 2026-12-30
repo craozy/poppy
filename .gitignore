@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+firmware/secrets.yaml
+firmware/.esphome/
+home/token
+home/data/
+home/config/*
+!home/config/configuration.yaml
+!home/config/custom_sentences/
+!home/config/custom_components/
+backup/

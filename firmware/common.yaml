@@ -1,0 +1,133 @@
+# Behaviour shared by every board variant.
+esphome:
+  name: poppy
+  friendly_name: Poppy
+  min_version: 2026.9.0
+  build_path: build/${board}
+  compile_process_limit: 5
+  on_boot:
+    priority: -100
+    then:
+      - script.execute: redraw
+
+esp32:
+  variant: ESP32S3
+  flash_size: 16MB
+  cpu_frequency: 240MHz
+  framework:
+    type: esp-idf
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+logger:
+  hardware_uart: USB_SERIAL_JTAG
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  # Do not reboot without network: screen and touch keep working.
+  reboot_timeout: 0s
+
+api:
+  encryption:
+    key: !secret api_key
+  # Do not reboot when Home Assistant is not connected.
+  reboot_timeout: 0s
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+# Redraw only when the network state changes.
+interval:
+  - interval: 1s
+    then:
+      - lambda: |-
+          const bool now = wifi::global_wifi_component->is_connected();
+          if (now != id(connected)) {
+            id(connected) = now;
+            ESP_LOGI("net", "%s", now ? "connected" : "no WiFi");
+            id(redraw).execute();
+          }
+
+# --- Pins shared by every variant ---
+spi:
+  id: screen_bus
+  type: quad
+  clk_pin: 40
+  data_pins: [46, 45, 42, 41]
+
+i2c:
+  id: i2c_bus
+  sda: 11
+  scl: 10
+  # More reliable than the default 50 kHz and than 400 kHz; see also boards/v2.yaml.
+  frequency: 100kHz
+
+pca9554:
+  - id: io_expander
+    address: 0x20
+
+output:
+  - platform: ledc
+    id: backlight_pwm
+    pin: GPIO5
+
+light:
+  - platform: monochromatic
+    id: backlight
+    name: Pantalla
+    output: backlight_pwm
+    restore_mode: ALWAYS_ON
+
+globals:
+  - id: connected
+    type: bool
+    initial_value: "false"
+
+script:
+  - id: redraw
+    mode: queued
+    then:
+      - component.update: screen
+
+media_player:
+  - platform: speaker
+    id: player
+    name: Parlante
+    volume_initial: 50%
+    buffer_size: 250000
+    announcement_pipeline:
+      speaker: loudspeaker
+      format: FLAC
+      sample_rate: 48000
+      num_channels: 1
+    on_state:
+      - logger.log: "Player state changed"
+      - script.execute: redraw
+
+display:
+  - platform: mipi_spi
+    id: screen
+    model: ${screen_model}
+    # Software rotation, tested on V2 together with the touch mirroring.
+    rotation: 180
+    transform: disabled
+    data_rate: 40MHz
+    cs_pin: 21
+    reset_pin:
+      pca9554: io_expander
+      number: 1
+    update_interval: never
+
+touchscreen:
+  - platform: cst816
+    id: touch_panel
+    i2c_id: i2c_bus
+    display: screen
+    interrupt_pin: 4
+    reset_pin:
+      pca9554: io_expander
+      number: 0

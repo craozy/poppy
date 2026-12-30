@@ -1,0 +1,585 @@
+# Home Assistant configuration. Everything else is stored from the UI.
+default_config:
+
+# Virtual light to test voice without real devices.
+input_boolean:
+  test_light:
+    name: Interruptor interno de la luz de prueba
+  robot_allowed:
+    name: Permitir que el robot limpie
+    icon: mdi:robot-vacuum
+
+template:
+  - light:
+      - name: Luz de prueba
+        unique_id: test_light
+        default_entity_id: light.test_light
+        state: "{{ is_state('input_boolean.test_light', 'on') }}"
+        turn_on:
+          action: input_boolean.turn_on
+          target:
+            entity_id: input_boolean.test_light
+        turn_off:
+          action: input_boolean.turn_off
+          target:
+            entity_id: input_boolean.test_light
+
+  # Screen buttons: "on|text", "off|text" or "bad|text". For the AC we only know what was requested.
+  - sensor:
+      - name: Screen light
+        unique_id: screen_light
+        state: >-
+          {% set s = states('light.lampara') %}
+          {{ {'on': 'on|Prendida', 'off': 'off|Apagada'}.get(s, 'bad|Sin señal') }}
+      - name: Screen AC
+        unique_id: screen_ac
+        variables: {ac: climate.aire_acondicionado}
+        state: &ac_text >-
+          {% set s = states(ac) %}
+          {{ 'bad|Sin señal' if s in ['unavailable', 'unknown'] else 'off|Pedido: apagar' if s == 'off' else
+             'on|Pedido: ' ~ (state_attr(ac, 'temperature') | int(24)) ~ '°' }}
+      - name: Screen living AC
+        unique_id: screen_living_ac
+        variables: {ac: climate.aire_acondicionado_living}
+        state: *ac_text
+      - name: Screen robot
+        unique_id: screen_robot
+        # "unknown" is normal while the robot sleeps in its dock, but does not prove it.
+        state: >-
+          {% set s = states('vacuum.oficina_ava_pro_x') %}
+          {{ {'cleaning': 'on|Limpiando', 'returning': 'off|Volviendo', 'docked': 'off|En la base',
+              'paused': 'off|En pausa', 'error': 'bad|Con problema', 'unavailable': 'bad|Sin señal'}.get(s, 'off|En reposo') }}
+
+  # What the option screens show. An empty field makes the board keep the previous value.
+  - sensor:
+      - name: Screen light options
+        unique_id: screen_light_options
+        state: >-
+          {% set l = 'light.lampara' %}{% set b = state_attr(l, 'brightness') %}
+          {% set k = state_attr(l, 'color_temp_kelvin') %}{% set hs = state_attr(l, 'hs_color') %}
+          {% set n = namespace(c='', d=999) %}
+          {% if state_attr(l, 'color_mode') == 'color_temp' and k %}
+            {% set n.c = 'warm' if k < 3400 else 'neutral' if k < 5200 else 'cool' %}
+          {% elif hs %}
+            {% for c, h in {'red': 0, 'orange': 39, 'yellow': 60, 'green': 120, 'blue': 240, 'purple': 300, 'hotpink': 330}.items() %}
+              {% set d = [(hs[0] - h) | abs, 360 - (hs[0] - h) | abs] | min %}
+              {% if d < n.d %}{% set n.d = d %}{% set n.c = c %}{% endif %}
+            {% endfor %}
+          {% endif %}
+          {{ ((b / 2.55) | round | int if b else '') ~ '|' ~ n.c }}
+      - name: Screen AC options
+        unique_id: screen_ac_options
+        variables: {ac: climate.aire_acondicionado}
+        state: &ac_options >-
+          {% set m = states(ac) %}
+          {{ (state_attr(ac, 'temperature') | int('')) ~ '|' ~ (m if m in ['cool', 'heat', 'auto', 'fan_only', 'dry'] else '') ~ '|' ~ (state_attr(ac, 'fan_mode') or '') }}
+      - name: Screen living AC options
+        unique_id: screen_living_ac_options
+        variables: {ac: climate.aire_acondicionado_living}
+        state: *ac_options
+      - name: Screen robot options
+        unique_id: screen_robot_options
+        state: >-
+          {{ (states('sensor.oficina_ava_pro_x_bateria') | int('')) ~ '|' ~ (state_attr('vacuum.oficina_ava_pro_x', 'fan_speed') or '') ~ '|' ~
+             states('select.oficina_ava_pro_x_ajuste_del_deposito_de_agua') ~ '|' ~ (states('sensor.oficina_ava_pro_x_area_de_limpieza') | int(0)) }}
+
+# The board only asks: "number|device|what|value". Here it is checked against a closed list and executed.
+automation:
+  - id: screen_requests
+    alias: Screen requests
+    mode: parallel
+    max: 20
+    triggers:
+      - trigger: state
+        entity_id: sensor.poppy_screen_request
+        not_from: [unavailable, unknown]
+        not_to: [unavailable, unknown]
+    variables:
+      p: "{{ trigger.to_state.state.split('|') }}"
+      device: "{{ p[1] if p | length == 4 else '' }}"
+      what: "{{ p[2] if p | length == 4 else '' }}"
+      value: "{{ p[3] if p | length == 4 else '' }}"
+      room: "{{ 'living' if device == 'living' else 'office' }}"
+      climate_entity: "{{ 'climate.aire_acondicionado_living' if device == 'living' else 'climate.aire_acondicionado' }}"
+      is_ac: "{{ device in ['ac', 'living'] }}"
+      # "25,cool" or "low,25,cool": the AC always gets everything the screen shows.
+      asked: "{{ (value | string).split(',') }}"
+      mode: "{{ asked[-1] }}"
+      degrees: "{{ (asked[-2] if asked | length > 1 else 0) | int(0) }}"
+      valid: "{{ 16 <= degrees <= 30 and mode in ['cool', 'heat', 'auto', 'fan_only', 'dry'] }}"
+      button: "{{ {'light': 0, 'ac': 1, 'living': 2, 'robot': 3}.get(device, -1) }}"
+      robot: vacuum.oficina_ava_pro_x
+    conditions: "{{ button >= 0 }}"
+    actions:
+      - variables: {r: {}}
+      - choose:
+          # Light
+          - conditions: "{{ device == 'light' and what in ['on', 'off'] }}"
+            sequence:
+              - {action: script.light, data: {action: "{{ what }}"}, response_variable: r, continue_on_error: true}
+          - conditions: "{{ device == 'light' and what == 'brightness' and 1 <= value | int(0) <= 100 }}"
+            sequence:
+              - {action: script.light, data: {action: "on", brightness: "{{ value | int }}"}, response_variable: r, continue_on_error: true}
+          - conditions: "{{ device == 'light' and what == 'color' and value in ['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'hotpink'] }}"
+            sequence:
+              - {action: script.light, data: {action: "on", color: "{{ value }}"}, response_variable: r, continue_on_error: true}
+          - conditions: "{{ device == 'light' and what == 'white' and value in ['warm', 'neutral', 'cool'] }}"
+            sequence:
+              - {action: script.light, data: {action: "on", white: "{{ value }}"}, response_variable: r, continue_on_error: true}
+          # ACs
+          - conditions: "{{ is_ac and what == 'set' and asked | length == 2 and valid }}"
+            sequence:
+              - {action: script.ac_on, data: {room: "{{ room }}", temperature: "{{ degrees }}", mode: "{{ mode }}"}, response_variable: r, continue_on_error: true}
+          - conditions: "{{ is_ac and what == 'off' }}"
+            sequence:
+              - {action: script.ac_off, data: {room: "{{ room }}"}, response_variable: r, continue_on_error: true}
+          - conditions: "{{ is_ac and what == 'fan' and asked | length == 3 and valid and asked[0] in ['auto', 'low', 'medium', 'high'] }}"
+            sequence:
+              - if: "{{ is_state(climate_entity, 'off') }}"
+                then:
+                  - {action: script.ac_on, data: {room: "{{ room }}", temperature: "{{ degrees }}", mode: "{{ mode }}"}, response_variable: r, continue_on_error: true}
+              - if: "{{ states(climate_entity) not in ['off', 'unavailable', 'unknown'] }}"
+                then:
+                  - {action: climate.set_fan_mode, target: {entity_id: "{{ climate_entity }}"}, data: {fan_mode: "{{ asked[0] }}"}, continue_on_error: true}
+                  - variables: {r: {kind: "{{ 'ok' if is_state_attr(climate_entity, 'fan_mode', asked[0]) else 'bad' }}"}}
+                else:
+                  - variables: {r: {kind: bad}}
+          # Robot. Suction and water are settings: they do not start it.
+          - conditions: "{{ device == 'robot' and what == 'clean' }}"
+            sequence:
+              - {action: script.robot_clean, response_variable: r, continue_on_error: true}
+          - conditions: "{{ device == 'robot' and what == 'pause' }}"
+            sequence:
+              - {action: script.robot_pause, response_variable: r, continue_on_error: true}
+          - conditions: "{{ device == 'robot' and what == 'dock' }}"
+            sequence:
+              - {action: script.robot_dock, response_variable: r, continue_on_error: true}
+          - conditions: "{{ device == 'robot' and what == 'suction' and value in ['gentle', 'normal', 'strong'] and not is_state(robot, 'unavailable') }}"
+            sequence:
+              - {action: vacuum.set_fan_speed, target: {entity_id: "{{ robot }}"}, data: {fan_speed: "{{ value }}"}, continue_on_error: true}
+              - {wait_template: "{{ is_state_attr(robot, 'fan_speed', value) }}", timeout: 8}
+              - variables: {r: {kind: "{{ 'ok' if wait.completed else 'unsure' }}"}}
+          - conditions: "{{ device == 'robot' and what == 'water' and value in ['low', 'middle', 'high'] and not is_state(robot, 'unavailable') }}"
+            sequence:
+              - {action: select.select_option, target: {entity_id: select.oficina_ava_pro_x_ajuste_del_deposito_de_agua}, data: {option: "{{ value }}"}, continue_on_error: true}
+              - {wait_template: "{{ is_state('select.oficina_ava_pro_x_ajuste_del_deposito_de_agua', value) }}", timeout: 8}
+              - variables: {r: {kind: "{{ 'ok' if wait.completed else 'unsure' }}"}}
+        default:
+          - variables: {r: {kind: bad}}
+      - action: esphome.poppy_button_result
+        data:
+          button: "{{ button }}"
+          kind: "{{ (r | default({}, true)).get('kind', 'unsure') }}"
+          number: "{{ p[0] | int(0) }}"
+
+# Board volume by voice. The sentences are in custom_sentences/es/volume.yaml
+# "platforms: [hidden]" keeps the AI from seeing these: it uses the allowed scripts, which take data.
+intent_script:
+  VolumeSet:
+    platforms: [hidden]
+    action:
+      - action: media_player.volume_set
+        target: &loudspeaker
+          entity_id: media_player.poppy_speaker
+        data:
+          volume_level: "{{ volume | int / 100 }}"
+    speech:
+      text: "Volumen al {{ volume | int }} por ciento"
+  VolumeUp:
+    platforms: [hidden]
+    action:
+      - action: media_player.volume_set
+        target: *loudspeaker
+        data:
+          volume_level: "{{ [state_attr('media_player.poppy_speaker', 'volume_level') | float(0.5) + 0.2, 1] | min }}"
+    speech:
+      text: "Subí el volumen"
+  VolumeDown:
+    platforms: [hidden]
+    action:
+      - action: media_player.volume_set
+        target: *loudspeaker
+        data:
+          volume_level: "{{ [state_attr('media_player.poppy_speaker', 'volume_level') | float(0.5) - 0.2, 0.1] | max }}"
+    speech:
+      text: "Bajé el volumen"
+  LightOn:
+    platforms: [hidden]
+    action:
+      - action: script.light
+        data:
+          action: "on"
+        response_variable: result
+      - stop: ""
+        response_variable: result
+    speech:
+      text: "{{ action_response.message }}"
+  LightOff:
+    platforms: [hidden]
+    action:
+      - action: script.light
+        data:
+          action: "off"
+        response_variable: result
+      - stop: ""
+        response_variable: result
+    speech:
+      text: "{{ action_response.message }}"
+  LightBrightness:
+    platforms: [hidden]
+    action:
+      - action: script.light
+        data:
+          action: "on"
+          brightness: "{{ brightness }}"
+        response_variable: result
+      - stop: ""
+        response_variable: result
+    speech:
+      text: "{{ action_response.message }}"
+  LightColor:
+    platforms: [hidden]
+    action:
+      - action: script.light
+        data:
+          action: "on"
+          color: "{{ color }}"
+        response_variable: result
+      - stop: ""
+        response_variable: result
+    speech:
+      text: "{{ action_response.message }}"
+  AcOn:
+    platforms: [hidden]
+    action:
+      - action: script.ac_on
+        data:
+          temperature: "{{ temperature | default('') }}"
+          mode: "{{ mode | default('') }}"
+          room: "{{ room | default('') }}"
+        response_variable: result
+      - stop: ""
+        response_variable: result
+    speech:
+      text: "{{ action_response.message }}"
+  AcOff:
+    platforms: [hidden]
+    action:
+      - action: script.ac_off
+        data:
+          room: "{{ room | default('') }}"
+        response_variable: result
+      - stop: ""
+        response_variable: result
+    speech:
+      text: "{{ action_response.message }}"
+  RobotClean:
+    platforms: [hidden]
+    action:
+      - action: script.robot_clean
+        response_variable: result
+      - stop: ""
+        response_variable: result
+    speech:
+      text: "{{ action_response.message }}"
+  RobotDock:
+    platforms: [hidden]
+    action:
+      - action: script.robot_dock
+        response_variable: result
+      - stop: ""
+        response_variable: result
+    speech:
+      text: "{{ action_response.message }}"
+  RobotPause:
+    platforms: [hidden]
+    action:
+      - action: script.robot_pause
+        response_variable: result
+      - stop: ""
+        response_variable: result
+    speech:
+      text: "{{ action_response.message }}"
+
+# Infrared AC: own component in custom_components/ir_climate
+climate:
+  - platform: ir_climate
+
+# Each script returns "message": what can be stated for certain.
+script:
+  light:
+    alias: Luz de la oficina
+    description: >-
+      Prende o apaga la única luz, la lámpara de la oficina, y cambia su brillo o color.
+      Espera a que la lámpara confirme. Respondé con el message que devuelve.
+    mode: queued
+    fields:
+      action:
+        description: on prende y off apaga. Para cambiar brillo o color, on.
+        required: true
+        selector:
+          select: {options: ["on", "off"]}
+      brightness:
+        description: Porcentaje de 1 a 100. Opcional.
+        selector:
+          number: {min: 1, max: 100}
+      color:
+        description: >-
+          Nombre de color CSS en inglés (red, skyblue, navy, white...). Si piden un tono
+          aproximado, elegí el más parecido sin preguntar. Opcional.
+        selector:
+          text:
+      white:
+        description: Luz blanca warm (cálida), neutral o cool (fría). Usalo en vez de color cuando pidan luz blanca, cálida o fría. Opcional.
+        selector:
+          select: {options: [warm, neutral, cool]}
+    sequence:
+      - variables:
+          b: "{{ brightness | default('', true) }}"
+          c: "{{ color | default('', true) }}"
+          w: "{{ {'warm': 2700, 'neutral': 4000, 'cool': 6500}.get(white | default('', true), 0) }}"
+          wanted: "{{ 'off' if action == 'off' else 'on' }}"
+      - if: "{{ states('light.lampara') in ['unavailable', 'unknown'] }}"
+        then:
+          - variables:
+              result:
+                kind: "bad"
+                message: La luz no responde. Fijate si está cortada la llave
+          - stop: ""
+            response_variable: result
+      - choose:
+          - conditions: "{{ wanted == 'off' }}"
+            sequence:
+              - action: light.turn_off
+                target: &lampara
+                  entity_id: light.lampara
+          - conditions: "{{ w > 0 }}"
+            sequence:
+              - action: light.turn_on
+                target: *lampara
+                data: >-
+                  {{ dict(color_temp_kelvin=w, **({'brightness_pct': b | int} if b != '' else {})) }}
+          - conditions: "{{ c != '' and b != '' }}"
+            sequence:
+              - action: light.turn_on
+                target: *lampara
+                data: {color_name: "{{ c }}", brightness_pct: "{{ b | int }}"}
+          - conditions: "{{ c != '' }}"
+            sequence:
+              - action: light.turn_on
+                target: *lampara
+                data: {color_name: "{{ c }}"}
+          - conditions: "{{ b != '' }}"
+            sequence:
+              - action: light.turn_on
+                target: *lampara
+                data: {brightness_pct: "{{ b | int }}"}
+        default:
+          - action: light.turn_on
+            target: *lampara
+      - wait_template: >-
+          {{ is_state('light.lampara', wanted) and
+             (w == 0 or ((state_attr('light.lampara', 'color_temp_kelvin') | int(0)) - w) | abs < 500) and
+             (c == '' or w > 0 or wanted == 'off' or is_state_attr('light.lampara', 'color_mode', 'hs')) and
+             (b == '' or wanted == 'off' or
+              ((state_attr('light.lampara', 'brightness') | int(0)) / 2.55 - b | int) | abs < 4) }}
+        timeout: 5
+      - variables:
+          result:
+            kind: "{{ 'ok' if wait.completed else 'unsure' }}"
+            message: >-
+              {{ 'La luz no me confirmó el cambio' if not wait.completed else
+                 'Luz apagada' if wanted == 'off' else
+                 'Luz al ' ~ b | int ~ ' por ciento' if b != '' else
+                 'Listo, cambié el color' if c != '' or w > 0 else 'Luz prendida' }}
+      - stop: ""
+        response_variable: result
+  ac_on:
+    alias: Prender el aire
+    mode: parallel
+    description: >-
+      Manda al aire acondicionado la orden de prenderse o de cambiar temperatura o modo.
+      Es infrarrojo: no se puede saber si obedeció. Respondé con el message que devuelve.
+    fields:
+      temperature:
+        description: Grados, de 16 a 30. Opcional.
+        selector:
+          number: {min: 16, max: 30}
+      mode:
+        description: cool es frío y heat es calor. Opcional.
+        selector:
+          select: {options: [cool, heat, auto, fan_only]}
+      room:
+        description: office (oficina) o living. Si no lo dicen, office.
+        selector:
+          select: {options: [office, living]}
+    sequence:
+      - variables:
+          living: "{{ room | default('') == 'living' }}"
+          ac: "{{ 'climate.aire_acondicionado_living' if living else 'climate.aire_acondicionado' }}"
+          name: "{{ 'aire del living' if living else 'aire' }}"
+          is_off: "{{ is_state(ac, 'off') }}"
+          degrees: "{{ temperature | default('', true) | int(24 if is_off else state_attr(ac, 'temperature') | int(24)) }}"
+          chosen: "{{ mode | default('', true) or ('cool' if is_off else states(ac)) }}"
+      - if: "{{ states(ac) in ['unavailable', 'unknown'] }}"
+        then:
+          - variables:
+              result:
+                kind: "bad"
+                message: "No encuentro el {{ name }}. Fijate si el emisor está enchufado"
+          - stop: ""
+            response_variable: result
+      - action: climate.set_temperature
+        target:
+          entity_id: "{{ ac }}"
+        data:
+          temperature: "{{ degrees }}"
+          hvac_mode: "{{ chosen }}"
+      - variables:
+          result:
+            kind: "ok"
+            message: "Le mandé la orden al {{ name }}: {{ {'cool': 'frío', 'heat': 'calor', 'auto': 'automático', 'fan_only': 'ventilación', 'dry': 'secado'}[chosen] }} a {{ degrees }} grados"
+      - stop: ""
+        response_variable: result
+  ac_off:
+    alias: Apagar el aire
+    mode: parallel
+    description: >-
+      Manda al aire acondicionado la orden de apagarse. No se puede saber si obedeció.
+      Respondé con el message que devuelve.
+    fields:
+      room:
+        description: office (oficina) o living. Si no lo dicen, office.
+        selector:
+          select: {options: [office, living]}
+    sequence:
+      - variables:
+          living: "{{ room | default('') == 'living' }}"
+          ac: "{{ 'climate.aire_acondicionado_living' if living else 'climate.aire_acondicionado' }}"
+          name: "{{ 'aire del living' if living else 'aire' }}"
+      - if: "{{ states(ac) in ['unavailable', 'unknown'] }}"
+        then:
+          - variables:
+              result:
+                kind: "bad"
+                message: "No encuentro el {{ name }}. Fijate si el emisor está enchufado"
+          - stop: ""
+            response_variable: result
+      - action: climate.turn_off
+        target:
+          entity_id: "{{ ac }}"
+      - variables:
+          result:
+            kind: "ok"
+            message: "Le mandé la orden de apagarse al {{ name }}"
+      - stop: ""
+        response_variable: result
+  robot_clean:
+    alias: Robot de limpieza a limpiar
+    mode: parallel
+    description: Hace que el robot de limpieza empiece a limpiar. Respondé con el message que devuelve.
+    sequence:
+      # Brake: while this switch is off nothing starts a cleaning, neither voice nor screen.
+      - if: "{{ not is_state('input_boolean.robot_allowed', 'on') }}"
+        then:
+          - variables:
+              result:
+                kind: "blocked"
+                message: "El robot está bloqueado"
+          - stop: ""
+            response_variable: result
+      - if: "{{ states('vacuum.oficina_ava_pro_x') in ['unavailable'] }}"
+        then:
+          - variables:
+              result:
+                kind: "bad"
+                message: "El robot no está conectado"
+          - stop: ""
+            response_variable: result
+      - action: vacuum.start
+        target:
+          entity_id: vacuum.oficina_ava_pro_x
+      - wait_template: "{{ states('vacuum.oficina_ava_pro_x') in ['cleaning'] }}"
+        timeout: 10
+      - variables:
+          result:
+            kind: "{{ 'ok' if wait.completed else 'unsure' }}"
+            message: "{{ 'El robot empezó a limpiar' if wait.completed else 'Le mandé la orden al robot. Todavía no me confirmó, a veces tarda' }}"
+      - stop: ""
+        response_variable: result
+  robot_dock:
+    alias: Robot de limpieza a la base
+    mode: parallel
+    description: Hace que el robot de limpieza deje de limpiar y vuelva a la base. Respondé con el message que devuelve.
+    sequence:
+      - if: "{{ states('vacuum.oficina_ava_pro_x') in ['unavailable'] }}"
+        then:
+          - variables:
+              result:
+                kind: "bad"
+                message: "El robot no está conectado"
+          - stop: ""
+            response_variable: result
+      - action: vacuum.return_to_base
+        target:
+          entity_id: vacuum.oficina_ava_pro_x
+      - wait_template: "{{ states('vacuum.oficina_ava_pro_x') in ['returning', 'docked'] }}"
+        timeout: 10
+      - variables:
+          result:
+            kind: "{{ 'ok' if wait.completed else 'unsure' }}"
+            message: "{{ 'El robot vuelve a la base' if wait.completed else 'Le mandé la orden al robot. Todavía no me confirmó, a veces tarda' }}"
+      - stop: ""
+        response_variable: result
+  robot_pause:
+    alias: Pausar el robot de limpieza
+    description: Pausa el robot de limpieza. Respondé con el message que devuelve.
+    sequence:
+      - if: "{{ states('vacuum.oficina_ava_pro_x') in ['unavailable'] }}"
+        then:
+          - variables:
+              result:
+                kind: "bad"
+                message: "El robot no está conectado"
+          - stop: ""
+            response_variable: result
+      - action: vacuum.pause
+        target:
+          entity_id: vacuum.oficina_ava_pro_x
+      - wait_template: "{{ states('vacuum.oficina_ava_pro_x') == 'paused' }}"
+        timeout: 10
+      - variables:
+          result:
+            kind: "{{ 'ok' if wait.completed else 'unsure' }}"
+            message: "{{ 'Pausé el robot' if wait.completed else 'Le mandé la orden al robot. Todavía no me confirmó, a veces tarda' }}"
+      - stop: ""
+        response_variable: result
+  assistant_volume:
+    alias: Volumen del asistente
+    description: >-
+      Cambia el volumen de tu propia voz. Usalo cuando pidan un volumen, que hables más fuerte o más bajo,
+      o digan que no te escuchan o que estás muy fuerte. Pasá siempre level o change. Respondé con el message que devuelve.
+    mode: queued
+    fields:
+      level:
+        description: Porcentaje exacto, de 10 a 100. Opcional.
+        selector:
+          number: {min: 10, max: 100}
+      change:
+        description: up (subir) o down (bajar), si no dicen un número. Opcional.
+        selector:
+          select: {options: [up, down]}
+    sequence:
+      - variables:
+          loudspeaker: media_player.poppy_speaker
+          current: "{{ (state_attr(loudspeaker, 'volume_level') | float(0.5) * 100) | round }}"
+          new_value: >-
+            {{ [[level | default(current + {'up': 20, 'down': -20}.get(change | default('', true), 0), true) | int, 10] | max, 100] | min }}
+      - action: media_player.volume_set
+        target: {entity_id: "{{ loudspeaker }}"}
+        data: {volume_level: "{{ new_value / 100 }}"}
+      - variables:
+          result:
+            message: "Volumen al {{ new_value }} por ciento"
+      - stop: ""
+        response_variable: result

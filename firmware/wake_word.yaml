@@ -1,0 +1,58 @@
+# Always listening: the board recognises its name by itself, without sending audio, and only then listens to the order.
+# Microphone and loudspeaker share the bus: it cannot hear while something plays, and lets go as soon as it starts.
+substitutions:
+  wake_word_model: wake_words/hola_poppy.json
+
+micro_wake_word:
+  id: ear
+  microphone:
+    microphone: mic
+    gain_factor: 4
+  models:
+    - model: ${wake_word_model}
+      id: wake_name
+  vad:
+  on_wake_word_detected:
+    - lambda: 'ESP_LOGI("llamado", "called: %s", wake_word.c_str());'
+    - script.execute: called
+
+voice_assistant:
+  micro_wake_word: ear
+
+switch:
+  - platform: template
+    id: always_listen
+    name: Escuchar siempre
+    icon: mdi:ear-hearing
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+
+script:
+  - id: called
+    then:
+      # A tap may have won: "tap" in the middle of a conversation would cancel it.
+      - if:
+          condition:
+            lambda: return id(phase) == 0 || id(phase) == 4;
+          then:
+            - lambda: face::view.page = face::P_FACE;
+            - script.execute: tap
+
+media_player:
+  - id: !extend player
+    on_announcement:
+      - lambda: id(ear).stop();
+    on_play:
+      - lambda: id(ear).stop();
+
+interval:
+  - interval: 250ms
+    then:
+      - lambda: |-
+          const bool free = id(always_listen).state && (id(phase) == 0 || id(phase) == 4) && id(connected) &&
+                             !id(tap).is_running() && !id(assistant).is_running() && id(loudspeaker).is_stopped() &&
+                             id(player).state == media_player::MEDIA_PLAYER_STATE_IDLE;
+          static int streak = 0;
+          streak = free ? streak + 1 : 0;
+          if (free && streak >= 2 && !id(ear).is_running()) id(ear).start();
+          else if (!free && id(ear).is_running()) id(ear).stop();

@@ -1,0 +1,19 @@
+[Unit]
+Description=Home Assistant
+Wants=whisper.service piper.service
+After=whisper.service piper.service
+
+[Container]
+Image=docker.io/homeassistant/home-assistant:2026.12.4
+ContainerName=homeassistant
+# Host network: needed to discover devices. Listens on port 8123.
+Network=host
+Volume=@HOME_DIR@/config:/config
+Timezone=local
+
+[Service]
+Restart=on-failure
+TimeoutStartSec=900
+
+[Install]
+WantedBy=default.target

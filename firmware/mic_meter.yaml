@@ -1,0 +1,11 @@
+# For diagnosis only: microphone level every second while waiting for the wake word.
+packages:
+  all: !include poppy.yaml
+microphone:
+  - id: !extend mic
+    on_data:
+      - lambda: |-
+          static float sum = 0; static int n = 0, peak = 0;
+          const int16_t *p = reinterpret_cast<const int16_t *>(x.data());
+          for (size_t i = 0; i < x.size() / 2; i++) { sum += (float) p[i] * p[i]; peak = std::max(peak, std::abs((int) p[i])); n++; }
+          if (n >= 16000) { ESP_LOGI("level", "rms %.0f peak %d listening=%d", std::sqrt(sum / n), peak, (int) id(ear).is_running()); sum = 0; n = 0; peak = 0; }

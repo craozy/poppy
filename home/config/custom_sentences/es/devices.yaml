@@ -1,0 +1,90 @@
+language: es
+intents:
+  # The light goes through a script that waits for the lamp to confirm; the built-in intent of
+  # Home Assistant says "se ha activado" even when it did not respond.
+  LightOn:
+    data:
+      - sentences: ["<turn_on> [la] <light>"]
+  LightOff:
+    data:
+      - sentences: ["<turn_off> [la] <light>"]
+  LightBrightness:
+    data:
+      - sentences:
+          - "(<turn_on>|<adjust>) [el brillo de|la intensidad de] [la] <light> (a|al|en) [un|el] {brightness}[[ ](%|por ciento)]"
+          - "(<turn_on>|<adjust>) (el brillo|la intensidad) (a|al|en) [un|el] {brightness}[[ ](%|por ciento)]"
+  LightColor:
+    data:
+      - sentences:
+          - "(<turn_on>|<adjust>) [la] <light> [en|de|a] [color] {color}"
+  AcOn:
+    data:
+      - sentences:
+          - "<turn_on> [el] <ac>"
+          - "<turn_on> [el] <ac> (a|en|al) {temperature}[[ ](grados|°|°C)]"
+          - "<turn_on> [el] <ac> (a|en|al) {mode}"
+          - "<turn_on> [el] <ac> (a|en) {mode} (a|en) {temperature}[[ ](grados|°|°C)]"
+          - "(sub(í|i|e|ir)|baj(á|a|ar)|cambi(á|a|ar)) [el] <ac> (a|en) {temperature}[[ ](grados|°|°C)]"
+          - "<turn_on> [el] <ac> (a|en|al) {temperature}[[ ](grados|°|°C)] (del|de la|en el|en la) {room}"
+  AcOff:
+    data:
+      - sentences: ["<turn_off> [el] <ac>"]
+  RobotClean:
+    data:
+      - sentences:
+          - "<turn_on> [el|la] <robot>"
+          - "(limpi(á|a|e|ar)|aspir(á|a|e|ar)) [la|el] (casa|piso|oficina)"
+          - "(pas(á|a|ar)|mand(á|a|ar)) [el|la] <robot> [a limpiar]"
+  RobotDock:
+    data:
+      - sentences:
+          - "(<turn_off>|par(á|a|ar)|guard(á|a|ar)|deten(é|e|er)) [el|la] <robot>"
+          - "(mand(á|a|ar)|llev(á|a|ar)|que vuelva) [el|la] <robot> a (cargar|[la] base|su base)"
+          - "que [el|la] <robot> (vuelva|regrese) [a (cargar|[la] base|su base)]"
+  RobotPause:
+    data:
+      - sentences: ["paus(á|a|ar) [el|la] <robot>"]
+lists:
+  brightness:
+    range:
+      from: 1
+      to: 100
+  color:
+    values:
+      - {in: "(rojo|roja)", out: red}
+      - {in: "azul", out: blue}
+      - {in: "(azulado|azulada|celeste)", out: deepskyblue}
+      - {in: "verde", out: lime}
+      - {in: "(amarillo|amarilla)", out: yellow}
+      - {in: "naranja", out: orange}
+      - {in: "(violeta|morado|morada|lila)", out: purple}
+      - {in: "(rosa|rosado|rosada)", out: hotpink}
+      - {in: "(blanco|blanca)", out: white}
+      - {in: "(cálido|cálida|blanco cálido)", out: moccasin}
+  room:
+    values:
+      - in: "(living|comedor)"
+        out: living
+      - in: "(oficina|escritorio)"
+        out: office
+  temperature:
+    range:
+      from: 16
+      to: 30
+  mode:
+    values:
+      - in: "(frío|frio)"
+        out: cool
+      - in: "(calor|caliente)"
+        out: heat
+      - in: "automático"
+        out: auto
+      - in: "ventilación"
+        out: fan_only
+expansion_rules:
+  light: "(luz|lámpara|lampara|foco)[ de la oficina]"
+  adjust: "(sub(í|i|e|ir)|baj(á|a|ar)|cambi(á|a|ar)|dej(á|a|ar))"
+  turn_on: "(prend(é|e|er|a|í)|encend(é|e|er)|enciend(e|a)|activ(á|a|ar)|pon|pon(é|e|er))"
+  turn_off: "(apag(á|a|ar)|apague)"
+  ac: "aire[ acondicionado][ (del|de la|en el|en la) {room}]"
+  robot: "(robot[ (de limpieza|aspirador|aspiradora)]|aspiradora)"

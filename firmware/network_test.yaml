@@ -1,0 +1,25 @@
+# Network test without touching the router. After 20 s it forces an unexpected disconnection;
+# then alternates 1 minute without WiFi and 1 minute with it. Flash poppy.yaml again afterwards.
+packages:
+  poppy: !include poppy.yaml
+
+esphome:
+  build_path: build/network_test
+  includes:
+    - <esp_wifi.h>
+  on_boot:
+    - priority: -200
+      then:
+        - delay: 20s
+        - lambda: 'ESP_LOGI("network_test", "forced disconnection: %d", (int) esp_wifi_disconnect());'
+        - delay: 20s
+        - while:
+            condition:
+              lambda: return true;
+            then:
+              - logger.log: "network_test: WiFi off"
+              - wifi.disable:
+              - delay: 60s
+              - logger.log: "network_test: WiFi on"
+              - wifi.enable:
+              - delay: 60s

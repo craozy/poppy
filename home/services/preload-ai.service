@@ -1,0 +1,12 @@
+[Unit]
+Description=Load the AI model so the first question does not wait
+Requires=ollama.service
+After=ollama.service
+
+[Service]
+Type=oneshot
+# Same context Home Assistant asks for (configure.py): otherwise it would load it again.
+ExecStart=/usr/bin/curl -sf --retry 30 --retry-delay 2 --retry-all-errors --max-time 600 -o /dev/null http://127.0.0.1:11434/api/generate -d '{"model": "gemma4:12b-it-qat", "keep_alive": -1, "options": {"num_ctx": 8192}}'
+
+[Install]
+WantedBy=default.target

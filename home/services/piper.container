@@ -1,0 +1,16 @@
+[Unit]
+Description=Piper
+
+[Container]
+Image=docker.io/rhasspy/wyoming-piper:2.5.7
+ContainerName=piper
+PublishPort=127.0.0.1:10200:10200
+Volume=@HOME_DIR@/data/piper:/data
+Exec=--voice es_ES-leo-medium --sentence-silence 0.25
+
+[Service]
+Restart=on-failure
+TimeoutStartSec=900
+
+[Install]
+WantedBy=default.target

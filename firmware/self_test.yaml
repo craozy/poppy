@@ -1,0 +1,87 @@
+# Plays a sound and uses the microphone at boot, without touching the screen, and logs each step.
+packages:
+  poppy: !include poppy.yaml
+
+esphome:
+  build_path: build/self_test
+  on_boot:
+    - priority: -200
+      then:
+        - delay: 3s
+        - lambda: 'ESP_LOGI("self_test", "before: state=%d is_idle=%d measuring=%d", (int) id(player).state, id(player).is_idle(), id(measuring));'
+        - script.execute: play_test_sound
+        - delay: 300ms
+        - lambda: 'ESP_LOGI("self_test", "playing: state=%d script=%d", (int) id(player).state, id(play_test_sound).is_running());'
+        - delay: 6s
+        - lambda: 'ESP_LOGI("self_test", "after: state=%d script=%d", (int) id(player).state, id(play_test_sound).is_running());'
+        - script.execute: measure_mic
+        - delay: 6s
+        - lambda: 'ESP_LOGI("self_test", "end: measuring=%d level=%.1f", id(measuring), id(mic_level).state);'
+
+globals:
+  - id: measuring
+    type: bool
+    initial_value: "false"
+
+media_player:
+  - id: !extend player
+    files:
+      - id: test_sound
+        file: sounds/test.flac
+
+script:
+  # Sound and microphone never at once: on V2 they share the audio bus.
+  - id: play_test_sound
+    mode: single
+    then:
+      - if:
+          condition:
+            lambda: return !id(measuring) && id(player).state == media_player::MEDIA_PLAYER_STATE_IDLE;
+          then:
+            - media_player.speaker.play_on_device_media_file:
+                id: player
+                media_file: test_sound
+                announcement: true
+            # Keeps the script busy until it finishes, to ignore taps.
+            - wait_until:
+                condition:
+                  lambda: return id(player).state != media_player::MEDIA_PLAYER_STATE_IDLE;
+                timeout: 1s
+            - wait_until:
+                condition:
+                  lambda: return id(player).state == media_player::MEDIA_PLAYER_STATE_IDLE;
+                timeout: 30s
+
+  - id: measure_mic
+    mode: single
+    then:
+      - if:
+          condition:
+            and:
+              - lambda: return id(player).state == media_player::MEDIA_PLAYER_STATE_IDLE;
+              - not:
+                  script.is_running: play_test_sound
+          then:
+            - lambda: |-
+                id(measuring) = true;
+                id(mic_level).set_has_state(false);
+            - script.execute: redraw
+            - microphone.capture: mic
+            - delay: 5s
+            - microphone.stop_capture: mic
+            - lambda: id(measuring) = false;
+            - script.execute: redraw
+
+sensor:
+  - platform: sound_level
+    passive: true
+    measurement_duration: 500ms
+    microphone: mic
+    rms:
+      id: mic_level
+      name: Nivel del micrófono
+      on_value:
+        - logger.log:
+            format: "mic_level=%.1f dB"
+            args: [x]
+        - script.execute: redraw

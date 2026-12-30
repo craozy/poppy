@@ -1,0 +1,10 @@
+{
+  "domain": "ir_climate",
+  "name": "Tuya infrared AC",
+  "codeowners": [],
+  "dependencies": ["tuya"],
+  "documentation": "https://www.home-assistant.io/integrations/tuya",
+  "iot_class": "assumed_state",
+  "requirements": [],
+  "version": "1.0.0"
+}

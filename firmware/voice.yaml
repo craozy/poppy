@@ -1,0 +1,198 @@
+# Voice assistant: tap to talk, and phases. The drawing is in screen.yaml.
+# phase: 0 idle, 1 listening, 2 thinking, 3 replying, 4 error
+globals:
+  - id: phase
+    type: int
+    initial_value: "0"
+  - id: heard_voice
+    type: bool
+    initial_value: "false"
+  - id: reply_text
+    type: std::string
+  - id: phase_since
+    type: uint32_t
+    initial_value: "0"
+
+voice_assistant:
+  id: assistant
+  microphone: mic
+  media_player: player
+  noise_suppression_level: 2
+  auto_gain: 31dBFS
+  volume_multiplier: 2.0
+  on_client_connected:
+    - script.execute: redraw
+  on_client_disconnected:
+    - if:
+        condition:
+          lambda: return id(phase) == 1 || id(phase) == 2;
+        then:
+          - script.execute:
+              id: show_error
+              reason: "Sin conexión con la casa"
+        else:
+          # Without a connection on_end never arrives: do not leave the old reply on screen.
+          - if:
+              condition:
+                lambda: return id(phase) == 3;
+              then:
+                - script.execute:
+                    id: set_phase
+                    new_phase: 0
+              else:
+                - script.execute: redraw
+  on_stt_vad_start:
+    - lambda: id(heard_voice) = true;
+  on_stt_vad_end:
+    - script.execute:
+        id: set_phase
+        new_phase: 2
+  on_stt_end:
+    - lambda: 'ESP_LOGI("voice", "heard: %s", x.c_str());'
+  on_tts_start:
+    - lambda: |-
+        ESP_LOGI("voice", "reply: %s", x.c_str());
+        id(reply_text) = x;
+    - script.execute:
+        id: set_phase
+        new_phase: 3
+  on_error:
+    - lambda: 'ESP_LOGW("voice", "error %s: %s", code.c_str(), message.c_str());'
+    - script.execute:
+        id: show_error
+        reason: !lambda |-
+          if (code == "stt-no-text-recognized") return std::string("No te escuché");
+          if (code == "not-connected") return std::string("Sin conexión con la casa");
+          return std::string("Algo falló. Probá de nuevo");
+  on_end:
+    # The reply may start playing an instant later.
+    - wait_until:
+        condition:
+          media_player.is_announcing: player
+        timeout: 1s
+    - wait_until:
+        condition:
+          not:
+            media_player.is_announcing: player
+        timeout: 60s
+    - if:
+        condition:
+          lambda: return id(phase) == 2 || id(phase) == 3;
+        then:
+          - script.execute:
+              id: set_phase
+              new_phase: 0
+
+script:
+  - id: set_phase
+    parameters:
+      new_phase: int
+    then:
+      - lambda: |-
+          id(phase) = new_phase;
+          id(phase_since) = millis();
+          ESP_LOGI("voice", "phase=%d", new_phase);
+          if (new_phase == 1 || new_phase == 2) id(phase_timeout).execute(); else id(phase_timeout).stop();
+      - script.execute: redraw
+
+  # No wait is endless: 6 s without voice, 18 s listening (Home Assistant cuts earlier, at 15)
+  # or 30 s without a reply, and back to idle.
+  - id: phase_timeout
+    mode: restart
+    then:
+      - delay: 6s
+      - if:
+          condition:
+            lambda: return id(phase) == 1 && !id(heard_voice);
+          then:
+            - voice_assistant.stop:
+            - script.execute:
+                id: show_error
+                reason: "No te escuché"
+          else:
+            - delay: 12s
+            - if:
+                condition:
+                  lambda: return id(phase) == 1;
+                then:
+                  - voice_assistant.stop:
+                  - script.execute:
+                      id: show_error
+                      reason: "No te escuché"
+            - delay: 12s
+            - voice_assistant.stop:
+            - script.execute:
+                id: show_error
+                reason: "No hubo respuesta"
+
+  - id: show_error
+    mode: restart
+    parameters:
+      reason: string
+    then:
+      - lambda: id(reply_text) = reason;
+      - script.execute:
+          id: set_phase
+          new_phase: 4
+      - delay: 3s
+      - if:
+          condition:
+            lambda: return id(phase) == 4;
+          then:
+            - script.execute:
+                id: set_phase
+                new_phase: 0
+
+  - id: tap
+    mode: single
+    then:
+      - if:
+          condition:
+            lambda: return id(phase) >= 1 && id(phase) <= 3;
+          then:
+            # Tapping again cancels.
+            - voice_assistant.stop:
+            - media_player.stop:
+                id: player
+                announcement: true
+            - script.execute:
+                id: set_phase
+                new_phase: 0
+          else:
+            - if:
+                condition:
+                  not:
+                    wifi.connected:
+                then:
+                  - script.execute:
+                      id: show_error
+                      reason: "Sin WiFi"
+                else:
+                  - if:
+                      condition:
+                        voice_assistant.connected:
+                      then:
+                        # On V2 the microphone and the loudspeaker share the audio bus.
+                        # And after cancelling, the assistant takes a while to let go: until then it ignores a start.
+                        - wait_until:
+                            condition:
+                              lambda: return id(loudspeaker).is_stopped() && !id(assistant).is_running();
+                            timeout: 3s
+                        - if:
+                            condition:
+                              lambda: return id(assistant).is_running();
+                            then:
+                              - script.execute:
+                                  id: show_error
+                                  reason: "Esperá un momento y tocá de nuevo"
+                            else:
+                              - lambda: id(heard_voice) = false;
+                              - script.stop: show_error
+                              - script.execute:
+                                  id: set_phase
+                                  new_phase: 1
+                              - voice_assistant.start:
+                      else:
+                        - script.execute:
+                            id: show_error
+                            reason: "Sin conexión con la casa"

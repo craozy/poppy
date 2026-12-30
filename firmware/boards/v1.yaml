@@ -1,0 +1,31 @@
+# Waveshare 1.85C V1
+substitutions:
+  screen_model: JC3636W518
+
+i2s_audio:
+  - id: mic_bus
+    i2s_lrclk_pin: GPIO2
+    i2s_bclk_pin: GPIO15
+  - id: loudspeaker_bus
+    i2s_lrclk_pin: GPIO38
+    i2s_bclk_pin: GPIO48
+
+microphone:
+  - platform: i2s_audio
+    id: mic
+    i2s_audio_id: mic_bus
+    i2s_din_pin: GPIO39
+    adc_type: external
+    channel: right
+    pdm: false
+    sample_rate: 16000
+    bits_per_sample: 16bit
+
+speaker:
+  - platform: i2s_audio
+    id: loudspeaker
+    i2s_audio_id: loudspeaker_bus
+    i2s_dout_pin: GPIO47
+    dac_type: external
+    channel: mono
+    sample_rate: 48000

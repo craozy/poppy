@@ -1,0 +1,10 @@
+# Board variant: v1, v1-2 or v2 (Rev2.0). See README.md
+substitutions:
+  board: v2
+
+packages:
+  common: !include common.yaml
+  speech: !include voice.yaml
+  screen: !include screen.yaml
+  llamado: !include wake_word.yaml
+  board: !include boards/${board}.yaml

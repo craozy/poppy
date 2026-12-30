@@ -1,0 +1,17 @@
+[Unit]
+Description=Ollama
+
+[Container]
+Image=docker.io/ollama/ollama:0.40.26-rocm
+ContainerName=ollama
+AddDevice=/dev/kfd
+AddDevice=/dev/dri
+PublishPort=127.0.0.1:11434:11434
+Volume=@HOME_DIR@/data/ollama:/root/.ollama
+
+[Service]
+Restart=on-failure
+TimeoutStartSec=1800
+
+[Install]
+WantedBy=default.target
