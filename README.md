@@ -19,7 +19,8 @@ Board (ESPHome) <-- WiFi --> PC: Home Assistant -> Whisper (speech to text) / Ol
 ```
 
 ## Features
-- Wake word "Hola Poppy", detected on the board: no audio leaves it until it is called.
+- Wake words "Hola Poppy" and "Poppy", detected on the board: no audio leaves it until it is called. "Poppy" alone can be
+  turned off with the "Responder a Poppy" switch.
 - Animated face: idle, listening, thinking, speaking, error, dozing off and waking up.
 - Option screens for each device, with animated transitions.
 - Known orders are solved without AI; everything else goes to the local model.
@@ -30,7 +31,7 @@ Board (ESPHome) <-- WiFi --> PC: Home Assistant -> Whisper (speech to text) / Ol
 |---|---|
 | `firmware/` | Board. `poppy.yaml` is the entry point; `boards/` holds the V1, V1.2 and V2 variants |
 | `firmware/face.h`, `panel.h`, `renderer.h` | Face, option screens and transitions. Plain C++, also tested on the PC |
-| `firmware/wake_words/` | Wake word model |
+| `firmware/wake_words/` | Wake word models |
 | `home/` | Home Assistant configuration, services (Podman Quadlet) and setup scripts |
 | `tests/` | Checks and tools |
 | `docs/` | Images. `face_svg.py` builds the animation above from the firmware's own drawing code |
@@ -76,8 +77,8 @@ None of these operate real devices, except `voice.py devices`.
 - The board can only *ask*: allowed requests are a closed list in the "Screen requests" automation.
 - The robot does not clean while `input_boolean.robot_allowed` is off.
 - Never put example orders in Whisper's initial prompt: it repeats them when it does not understand.
-- The included wake word model is tuned to one person's voice. To add another, record it with
-  `firmware/voice_recorder.yaml` and `tests/voice_recorder.py`, and retrain with
+- The included wake word models are tuned to one person's voice. To add another, record it with
+  `firmware/voice_recorder.yaml` and `tests/voice_recorder.py` (add `poppy` for the name alone), and retrain with
   [microWakeWord](https://github.com/kahrendt/microWakeWord).
 - To change the voice, run `home/voice_leo.py` or `home/voice_santa.py`, set its name in `home/configure.py` and
   `home/services/piper.container`, and run `home/install.sh` and `home/configure.py` again.

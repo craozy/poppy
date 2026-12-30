@@ -9,19 +9,21 @@ esphome:
 
 globals:
   - {id: target, type: uint32_t, initial_value: "0"}
+  - {id: phrase, type: std::string}
   - {id: streaming, type: int, initial_value: "0"}
-  - {id: round, type: int, initial_value: "0"}
+  - {id: part_now, type: int, initial_value: "0"}
   - {id: turn, type: int, initial_value: "0"}
 
 api:
   actions:
     # The PC announces its address; with test=true the board sends 3 seconds.
     - action: voice_recorder
-      variables: {ip: string, test: bool}
+      variables: {ip: string, test: bool, say: string}
       then:
         - lambda: |-
             id(target) = inet_addr(ip.c_str());
-            id(round) = 0;
+            id(phrase) = say;
+            id(part_now) = 0;
             if (test) id(record_voice).execute(9, 1, 3000);
 
 microphone:
@@ -48,8 +50,8 @@ script:
           if (face::view.page != face::P_FACE || id(phase) != 0) return;
           id(was_long_press) = true;
           if (id(target) == 0) { id(show_error).execute("La PC no está lista"); return; }
-          id(round) = id(round) % 3 + 1;
-          id(record_voice).execute(id(round), id(round) == 3 ? 1 : 12, id(round) == 3 ? 40000 : 2800);
+          id(part_now) = id(part_now) % 3 + 1;
+          id(record_voice).execute(id(part_now), id(part_now) == 3 ? 1 : 12, id(part_now) == 3 ? 40000 : 2800);
 
   - id: record_voice
     mode: single
@@ -68,7 +70,7 @@ script:
           then:
             - lambda: |-
                 id(turn)++;
-                id(reply_text) = part == 3 ? "Hablá de lo que quieras 40 segundos, sin decir Poppy" : "Decí: Hola Poppy. " + to_string(id(turn)) + " de " + to_string(times);
+                id(reply_text) = part == 3 ? "Hablá de lo que quieras 40 segundos, sin decir Poppy" : "Decí: " + id(phrase) + ". " + to_string(id(turn)) + " de " + to_string(times);
                 id(set_phase).execute(3);
             - delay: !lambda return every;
       - lambda: id(streaming) = 0;
@@ -77,4 +79,4 @@ script:
           id(reply_text) = part == 1 ? "Listo. Apretá de nuevo para la parte 2" : part == 2 ? "Listo. Apretá de nuevo para la parte 3" : part == 3 ? "Terminaste. Gracias!" : "Prueba lista";
           id(set_phase).execute(3);
       - delay: 4s
-      - script.execute: {id: set_phase, fresh: 0}
+      - script.execute: {id: set_phase, new_phase: 0}

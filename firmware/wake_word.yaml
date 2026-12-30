@@ -2,6 +2,7 @@
 # Microphone and loudspeaker share the bus: it cannot hear while something plays, and lets go as soon as it starts.
 substitutions:
   wake_word_model: wake_words/hola_poppy.json
+  name_alone_model: wake_words/poppy.json
 
 micro_wake_word:
   id: ear
@@ -11,6 +12,10 @@ micro_wake_word:
   models:
     - model: ${wake_word_model}
       id: wake_name
+    # Internal: Home Assistant allows one active wake word and would turn this one off. The switch below rules it.
+    - model: ${name_alone_model}
+      id: wake_name_alone
+      internal: true
   vad:
   on_wake_word_detected:
     - lambda: 'ESP_LOGI("llamado", "called: %s", wake_word.c_str());'
@@ -26,6 +31,17 @@ switch:
     icon: mdi:ear-hearing
     optimistic: true
     restore_mode: RESTORE_DEFAULT_ON
+  # "Poppy" alone is shorter and wakes by mistake more easily: it can be turned off without losing "Hola Poppy".
+  - platform: template
+    id: answer_name_alone
+    name: Responder a Poppy
+    icon: mdi:account-voice
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    on_turn_on:
+      - micro_wake_word.enable_model: wake_name_alone
+    on_turn_off:
+      - micro_wake_word.disable_model: wake_name_alone
 
 script:
   - id: called

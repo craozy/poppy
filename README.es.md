@@ -19,7 +19,8 @@ Placa (ESPHome) <-- WiFi --> PC: Home Assistant -> Whisper (voz a texto) / Ollam
 ```
 
 ## Qué hace
-- Palabra de activación "Hola Poppy", reconocida en la placa: no sale audio de ella hasta que la llaman.
+- Se activa con "Hola Poppy" o solo "Poppy", reconocidas en la placa: no sale audio de ella hasta que la llaman. "Poppy" a
+  secas se puede apagar con el interruptor "Responder a Poppy".
 - Cara animada: en reposo, escuchando, pensando, hablando, error, durmiéndose y despertándose.
 - Pantallas de opciones para cada aparato, con transiciones animadas.
 - Las órdenes conocidas se resuelven sin IA; todo lo demás va al modelo local.
@@ -31,7 +32,7 @@ Placa (ESPHome) <-- WiFi --> PC: Home Assistant -> Whisper (voz a texto) / Ollam
 |---|---|
 | `firmware/` | Placa. `poppy.yaml` es el punto de entrada; `boards/` tiene las variantes V1, V1.2 y V2 |
 | `firmware/face.h`, `panel.h`, `renderer.h` | Cara, pantallas de opciones y transiciones. C++ puro, que también se prueba en la PC |
-| `firmware/wake_words/` | Modelo de la palabra de activación |
+| `firmware/wake_words/` | Modelos de las palabras de activación |
 | `home/` | Configuración de Home Assistant, servicios (Podman Quadlet) y scripts de instalación |
 | `tests/` | Pruebas y herramientas |
 | `docs/` | Imágenes. `face_svg.py` arma la animación de arriba con el mismo código de dibujo de la placa |
@@ -77,7 +78,7 @@ Ninguna acciona aparatos reales, salvo `voice.py devices`.
 - El robot no limpia mientras `input_boolean.robot_allowed` esté apagado.
 - Nunca pongas órdenes de ejemplo en el texto inicial de Whisper: las repite cuando no entiende.
 - El modelo incluido de la palabra de activación está ajustado a la voz de una persona. Para sumar otra, grábala con
-  `firmware/voice_recorder.yaml` y `tests/voice_recorder.py`, y vuelve a entrenar con
+  `firmware/voice_recorder.yaml` y `tests/voice_recorder.py` (con `poppy` para el nombre solo), y vuelve a entrenar con
   [microWakeWord](https://github.com/kahrendt/microWakeWord).
 - Para cambiar la voz, ejecuta `home/voice_leo.py` o `home/voice_santa.py`, pon su nombre en `home/configure.py` y
   `home/services/piper.container`, y vuelve a ejecutar `home/install.sh` y `home/configure.py`.
