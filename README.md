@@ -21,6 +21,7 @@ Board (ESPHome) <-- WiFi --> PC: Home Assistant -> Whisper (speech to text) / Ol
 ## Features
 - Wake words "Hola Poppy" and "Poppy", detected on the board: no audio leaves it until it is called. "Poppy" alone can be
   turned off with the "Responder a Poppy" switch.
+- Tap the face to open the device menu; hold it for 1 second to talk. While it listens or replies, a tap cancels.
 - Animated face: idle, listening, thinking, speaking, error, dozing off and waking up.
 - Option screens for each device, with animated transitions.
 - Known orders are solved without AI; everything else goes to the local model.

@@ -21,6 +21,8 @@ Placa (ESPHome) <-- WiFi --> PC: Home Assistant -> Whisper (voz a texto) / Ollam
 ## Qué hace
 - Se activa con "Hola Poppy" o solo "Poppy", reconocidas en la placa: no sale audio de ella hasta que la llaman. "Poppy" a
   secas se puede apagar con el interruptor "Responder a Poppy".
+- Un toque en la cara abre el menú de aparatos; mantenerla apretada 1 segundo la hace escuchar. Mientras escucha o
+  responde, un toque cancela.
 - Cara animada: en reposo, escuchando, pensando, hablando, error, durmiéndose y despertándose.
 - Pantallas de opciones para cada aparato, con transiciones animadas.
 - Las órdenes conocidas se resuelven sin IA; todo lo demás va al modelo local.

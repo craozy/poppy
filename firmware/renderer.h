@@ -23,7 +23,7 @@ template<class L> struct FullRows {
     l.pixel(359, y, BLACK);
   }
 };
-// How a new screen appears: a circle that opens or closes at a point, or a curtain.
+// How a new screen appears: a circle that opens or closes at a point.
 class Renderer {
  public:
   static constexpr uint32_t DURATION = 280;
@@ -54,20 +54,15 @@ class Renderer {
     if (since_ == 0) since_ = now;  // from when it starts to show, not from when it was prepared
     frames++;
     const float t = std::min(1.f, (now - since_) / (float) DURATION), k = t * t * (3 - 2 * t);
-    const bool curtain = transition_.kind == FROM_RIGHT || transition_.kind == FROM_LEFT;
-    const int total = curtain ? 360 : (int) length(transition_.x - C, transition_.y - C) + 256, h = t >= 1 ? total : (int) (total * k);
-    if (curtain) {
-      for (int y = 0; y < 360; y++) for (int i = done_; i < h; i++) r.flush_pixel(l, transition_.kind == FROM_RIGHT ? 359 - i : i, y);
-    } else {
-      // What gets revealed is always a ring: it grows when opening and shrinks when closing.
-      const int a = transition_.kind == OPEN ? done_ : total - h, b = transition_.kind == OPEN ? h : total - done_;
-      for (int y = 0; y < 360; y++) {
-        const int d = y - transition_.y;
-        if (std::abs(d) >= b) continue;
-        const int hb = (int) std::ceil(std::sqrt((float) (b * b - d * d))), ha = std::abs(d) < a ? (int) std::ceil(std::sqrt((float) (a * a - d * d))) : 0;
-        for (int x = std::max(0, transition_.x - hb); x < std::min(360, transition_.x - ha); x++) r.flush_pixel(l, x, y);
-        for (int x = std::max(0, transition_.x + ha); x < std::min(360, transition_.x + hb); x++) r.flush_pixel(l, x, y);
-      }
+    const int total = (int) length(transition_.x - C, transition_.y - C) + 256, h = t >= 1 ? total : (int) (total * k);
+    // What gets revealed is always a ring: it grows when opening and shrinks when closing.
+    const int a = transition_.kind == OPEN ? done_ : total - h, b = transition_.kind == OPEN ? h : total - done_;
+    for (int y = 0; y < 360; y++) {
+      const int d = y - transition_.y;
+      if (std::abs(d) >= b) continue;
+      const int hb = (int) std::ceil(std::sqrt((float) (b * b - d * d))), ha = std::abs(d) < a ? (int) std::ceil(std::sqrt((float) (a * a - d * d))) : 0;
+      for (int x = std::max(0, transition_.x - hb); x < std::min(360, transition_.x - ha); x++) r.flush_pixel(l, x, y);
+      for (int x = std::max(0, transition_.x + ha); x < std::min(360, transition_.x + hb); x++) r.flush_pixel(l, x, y);
     }
     done_ = h;
     if (t >= 1) transition_ = {};

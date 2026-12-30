@@ -133,7 +133,7 @@ wait_port 10200 150 || die "Piper no inició. Mira: journalctl --user -u piper"
 loginctl enable-linger 2>/dev/null || echo "Para que arranque con la PC sin iniciar sesión: sudo loginctl enable-linger $USER"
 
 echo
-echo "Listo. Di «Hola Poppy» o toca la cara, y pregúntale algo."
+echo "Listo. Di «Hola Poppy» o mantén el dedo 1 segundo sobre la cara, y pregúntale algo."
 echo "Home Assistant: http://localhost:8123"
 echo "Falta conectar tus aparatos: agrégalos en Home Assistant y pon sus nombres en"
 echo "  $here/home/config/configuration.yaml   (light.lampara, climate.aire_acondicionado, vacuum...)"

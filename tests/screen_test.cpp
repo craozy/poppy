@@ -119,6 +119,10 @@ int main(int n, char **a) {
   { View v; house(v); v.which = ROBOT; v.page = P_DETAIL; v.tap(113, 177); CHECK(payload_of(v.next_order(true)) == "robot|clean|"); v.result(ROBOT, "blocked"); CHECK(v.notice("") == "Bloqueado" && !v.local[ROBOT].on);
     v.receive_options(ROBOT, "|||"); CHECK(v.local[ROBOT].number == 100); v.tap(128, 248); CHECK(v.list == L_SUCTION); v.tap(180, 180); CHECK(v.page == P_DETAIL); }
 
+  // One tap on the face opens the menu, as a wave from the finger; swiping also moves as a wave.
+  { View v; house(v); v.tap(120, 200); CHECK(v.page == P_BUTTONS && v.transition.kind == OPEN && v.transition.x == 120 && v.transition.y == 200); CHECK(v.queue.empty());
+    v.tap(180, 180); CHECK(v.page == P_FACE && v.transition.kind == CLOSE); v.swipe(-100); CHECK(v.page == P_BUTTONS && v.transition.kind == OPEN); v.swipe(-100); CHECK(v.page == P_FACE && v.transition.kind == CLOSE); }
+
   // Review findings
   { View v; house(v); v.which = ROBOT; v.page = P_DETAIL; v.receive_state(ROBOT, "on|Limpiando");  // the last tap wins
     v.request(ROBOT, "clean", ""); v.next_order(true); v.request(ROBOT, "pause", ""); v.request(ROBOT, "clean", ""); v.request(ROBOT, "pause", ""); v.result(ROBOT, "ok");
@@ -146,7 +150,7 @@ int main(int n, char **a) {
         if (capture && i == 5) { auto t = l.texts; l.texts.clear(); l.save(folder, (std::to_string(shot++) + "-step").c_str()); l.texts = t; } }
       CHECK(!s.animating()); Canvas d; Renderer z; View w = v; for (int i = 0; i < 70; i++) { w.now += 30; z.draw(d, w); }
       if (d.px != l.px) { int n = 0; for (size_t i = 0; i < d.px.size(); i += 3) n += !std::equal(&d.px[i], &d.px[i] + 3, &l.px[i]); printf("FAIL %d pixels differ in %s\n", n, what); failures++; } };
-    run("face", false); v.swipe(-100); run("to buttons", true); v.tap(270, 90); run("open AC", true); v.tap(104, 248); run("pick mode", true); v.tap(301, 143); run("heat", true);
+    run("face", false); v.swipe(-100); run("swipe to buttons", false); v.swipe(100); run("swipe to face", false); v.tap(120, 200); run("to buttons", true); v.tap(270, 90); run("open AC", true); v.tap(104, 248); run("pick mode", true); v.tap(301, 143); run("heat", true);
     v.tap(288, 142); run("raise", false); v.now += 2000; v.next_order(true); v.result(AC, "ok"); run("answer", false); v.tap(180, 50); run("go back", true); v.tap(90, 270); v.now += 60; s.draw(l, v); v.face = LISTENING; v.page = P_FACE; run("talk halfway", false);
     printf("tour: up to %ld pixels per frame\n", worst); }
   // Preparing a screen may take a while: the animation starts counting only afterwards.

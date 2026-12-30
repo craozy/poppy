@@ -1,4 +1,4 @@
-# Voice assistant: tap to talk, and phases. The drawing is in screen.yaml.
+# Voice assistant: start or cancel talking ("tap"), and phases. The drawing is in screen.yaml.
 # phase: 0 idle, 1 listening, 2 thinking, 3 replying, 4 error
 globals:
   - id: phase
@@ -184,7 +184,7 @@ script:
                             then:
                               - script.execute:
                                   id: show_error
-                                  reason: "Esperá un momento y tocá de nuevo"
+                                  reason: "Esperá un momento y probá de nuevo"
                             else:
                               - lambda: id(heard_voice) = false;
                               - script.stop: show_error

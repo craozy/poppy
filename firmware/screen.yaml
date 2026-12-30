@@ -1,4 +1,8 @@
 # Animated face, buttons, gestures and brightness. The drawing and the pure logic are in face.h, panel.h and renderer.h.
+# On the face: one tap opens the buttons, holding it for 1 second starts listening.
+substitutions:
+  face_hold_listens: "true"
+
 esphome:
   includes:
     - face.h
@@ -80,6 +84,7 @@ api:
       then:
         - lambda: |-
             face::view.now = id(last_used) = millis();
+            if (face::view.page == face::P_FACE) { id(hold_face).execute(); return; }
             ESP_LOGI("touch", "held %d,%d = %d", (int) x, (int) y, (int) face::view.hold(x, y));
 
 touchscreen:
@@ -102,7 +107,8 @@ touchscreen:
       - script.execute: release
 
 script:
-  # Finger held still on a device: turns it on or off without entering. Releasing does not count as a tap.
+  # Finger held still: on a device, turns it on or off without entering; on the face, for 1 second, starts listening.
+  # Releasing does not count as a tap.
   - id: long_press
     mode: restart
     then:
@@ -111,6 +117,23 @@ script:
       - lambda: |-
           face::view.now = id(last_used) = millis();
           if (!id(asleep)) id(was_long_press) = face::view.hold(id(x_start), id(y_start));
+      - if:
+          condition:
+            lambda: return ${face_hold_listens} && !id(was_long_press) && face::view.page == face::P_FACE;
+          then:
+            - delay: 400ms
+            - script.execute: hold_face
+
+  # In the middle of a conversation it does nothing: releasing cancels, like a tap.
+  - id: hold_face
+    then:
+      - lambda: |-
+          if (face::view.page != face::P_FACE || (id(phase) != 0 && id(phase) != 4)) return;
+          ESP_LOGI("touch", "face held: listening");
+          id(was_long_press) = true;
+          id(last_used) = millis();
+          if (id(asleep)) id(wake_up).execute();
+          id(tap).execute();
 
   - id: release
     mode: restart
@@ -140,11 +163,12 @@ script:
           if (g == face::SWIPE) {
             // The screen does not change while talking.
             if (id(phase) == 0 || id(phase) == 4) v.swipe(x1 - x0);
-          } else if (v.page == face::P_FACE) {
-            id(tap).execute();
+          } else if (v.page == face::P_FACE && id(phase) >= 1 && id(phase) <= 3) {
+            id(tap).execute();  // cancels
           } else {
             v.tap(x1, y1);
           }
+          ESP_LOGI("touch", "page=%d", (int) v.page);
           id(redraw).execute();
 
   - id: wake_up

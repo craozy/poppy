@@ -57,7 +57,17 @@ async def main():
             await asyncio.sleep(0.5)
             if (await state(PERMISSION))["state"] != "off":
                 raise SystemExit("Could not block the robot: stopping")
-            await finger(300, 180, 100, 180)
+            # Held, the face listens (cancelled at once: nothing gets asked); tapped, it opens the buttons.
+            n = len(log)
+            await h.rest("POST", "services/esphome/poppy_simulate_long_press", x=180, y=180)
+            check(await wait_for(r"phase=1", n, 5), "holding the face listens")
+            n = len(log)
+            await finger(180, 180, 180, 180)
+            check(await wait_for(r"phase=0", n, 3), "a tap while listening cancels")
+            await asyncio.sleep(1)
+            n = len(log)
+            await finger(180, 180, 180, 180)
+            check(await wait_for(r"page=1", n, 3) and not any("phase=1" in l for l in log[n:]), "a tap on the face opens the buttons")
             await asyncio.sleep(1)
             # (device, button, [(taps, expected request, expected answer)])
             PLAN = [

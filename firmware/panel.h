@@ -10,7 +10,7 @@ enum List { L_MODE, L_FAN, L_COLOR, L_WHITE, L_SUCTION, L_WATER };
 enum { AC = 1, LIVING_AC = 2, LIGHT = 0, ROBOT = 3 };
 enum Action { NO_ACTION = 0, BACK, MINUS, PLUS, TOGGLE, CLEAN, PAUSE, DOCK };
 static constexpr int PICK = 20, OPTION = 40;  // + list, + option
-enum TransitionKind { STILL, OPEN, CLOSE, FROM_RIGHT, FROM_LEFT };
+enum TransitionKind { STILL, OPEN, CLOSE };
 struct Transition { TransitionKind kind = STILL; int x = C, y = C; };
 
 static constexpr Rgb DARK{42, 51, 56}, SOFT{169, 184, 192}, SKY{108, 203, 255}, GREEN{127, 227, 166};
@@ -164,10 +164,11 @@ struct View {
   }
 
   void go(Page p, Transition how) { page = p; transition = how; }
-  void swipe(int dx) {
+  void swipe(int) {
     if (page == P_PICKER) go(P_DETAIL, {CLOSE, C, C});
     else if (page == P_DETAIL) go(P_BUTTONS, {CLOSE, ox, oy});
-    else go(page == P_FACE ? P_BUTTONS : P_FACE, {dx < 0 ? FROM_RIGHT : FROM_LEFT});
+    else if (page == P_FACE) go(P_BUTTONS, {OPEN, C, C});
+    else go(P_FACE, {CLOSE, C, C});
   }
   void toggle(int i) {
     const bool on = !local[i].on;
@@ -191,8 +192,9 @@ struct View {
     }
     return NO_ACTION;
   }
-  // Tap on buttons or options (the face is handled outside: it talks).
+  // On the face it opens the buttons. While talking, the tap is handled outside: it cancels.
   void tap(int x, int y) {
+    if (page == P_FACE) { go(P_BUTTONS, {OPEN, x, y}); return; }
     if (page == P_BUTTONS) {
       const int z = zone(x, y);
       if (z == -1) go(P_FACE, {CLOSE, C, C});

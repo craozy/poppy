@@ -3,6 +3,10 @@
 packages:
   all: !include poppy.yaml
 
+# Here holding the face records.
+substitutions:
+  face_hold_listens: "false"
+
 esphome:
   includes:
     - <lwip/sockets.h>
