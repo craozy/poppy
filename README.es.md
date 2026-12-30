@@ -40,7 +40,7 @@ Placa (ESPHome) <-- WiFi --> PC: Home Assistant -> Whisper (voz a texto) / Ollam
 En Linux (x86-64, systemd, Python 3.12 o posterior), con la placa a mano:
 
 ```bash
-curl -fsSL https://craozy.dev/install/poppy.sh | bash
+curl -fsSL https://install.craozy.dev/poppy | bash
 ```
 
 Descarga Poppy en `~/.local/share/poppy` y abre un instalador guiado: paquetes, WiFi de la placa, Home Assistant y su
@@ -51,7 +51,7 @@ más rápida la IA; sin una, usa el procesador. Los paquetes que falten los inst
 Para ver qué haría, sin cambiar nada:
 
 ```bash
-curl -fsSL https://craozy.dev/install/poppy.sh | bash -s -- --dry-run
+curl -fsSL https://install.craozy.dev/poppy | bash -s -- --dry-run
 ```
 
 `--no-board` prepara solo la PC, y `--no-ai` no descarga el modelo de IA (8 GB). Volver a ejecutarlo actualiza Poppy y

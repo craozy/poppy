@@ -39,7 +39,7 @@ Board (ESPHome) <-- WiFi --> PC: Home Assistant -> Whisper (speech to text) / Ol
 On Linux (x86-64, systemd, Python 3.12+), with the board at hand:
 
 ```bash
-curl -fsSL https://craozy.dev/install/poppy.sh | bash
+curl -fsSL https://install.craozy.dev/poppy | bash
 ```
 
 It downloads Poppy to `~/.local/share/poppy` and opens a guided installer: packages, WiFi for the board, Home Assistant
@@ -51,7 +51,7 @@ derivatives.
 To see what it would do, without changing anything:
 
 ```bash
-curl -fsSL https://craozy.dev/install/poppy.sh | bash -s -- --dry-run
+curl -fsSL https://install.craozy.dev/poppy | bash -s -- --dry-run
 ```
 
 `--no-board` sets up only the PC, and `--no-ai` skips the AI model (8 GB). Running it again updates Poppy and keeps your data.
