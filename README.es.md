@@ -1,0 +1,84 @@
+<h1 align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/img/poppy-still.svg">
+    <img src="docs/img/poppy.svg" alt="Poppy" width="260">
+  </picture>
+</h1>
+
+<p align="center"><a href="README.md">English</a> · <b>Español</b></p>
+
+Poppy es un asistente de voz de escritorio sobre una Waveshare ESP32-S3-Touch-LCD-1.85C. Se despierta cuando lo llamas
+por su nombre, controla una lámpara, dos aires acondicionados infrarrojos y un robot aspirador, y contesta preguntas con
+una IA que corre en una PC. El reconocimiento de voz, la voz y la IA son locales.
+
+El código y los comentarios están en inglés. **Poppy habla y entiende español** (rioplatense): las frases, los textos de
+pantalla, las respuestas y las instrucciones de la IA están en español a propósito.
+
+```
+Placa (ESPHome) <-- WiFi --> PC: Home Assistant -> Whisper (voz a texto) / Ollama (IA) / Piper (voz)
+```
+
+## Qué hace
+- Palabra de activación "Hola Poppy", reconocida en la placa: no sale audio de ella hasta que la llaman.
+- Cara animada: en reposo, escuchando, pensando, hablando, error, durmiéndose y despertándose.
+- Pantallas de opciones para cada aparato, con transiciones animadas.
+- Las órdenes conocidas se resuelven sin IA; todo lo demás va al modelo local.
+- Nunca afirma lo que no puede confirmar: los aires infrarrojos muestran lo que se *pidió*, y la lámpara espera
+  confirmación.
+
+## Organización
+| Ruta | Contenido |
+|---|---|
+| `firmware/` | Placa. `poppy.yaml` es el punto de entrada; `boards/` tiene las variantes V1, V1.2 y V2 |
+| `firmware/face.h`, `panel.h`, `renderer.h` | Cara, pantallas de opciones y transiciones. C++ puro, que también se prueba en la PC |
+| `firmware/wake_words/` | Modelo de la palabra de activación |
+| `home/` | Configuración de Home Assistant, servicios (Podman Quadlet) y scripts de instalación |
+| `tests/` | Pruebas y herramientas |
+| `docs/` | Imágenes. `face_svg.py` arma la animación de arriba con el mismo código de dibujo de la placa |
+
+## Instalación
+Hace falta Python 3.12 o posterior, Podman y una GPU AMD para la imagen de Ollama que se usa aquí
+(`home/services/ollama.container`).
+
+1. `python3 -m venv .venv && .venv/bin/pip install esphome==2026.12.3 aiohttp pyserial pillow`
+2. `cp firmware/secrets.yaml.example firmware/secrets.yaml` y complétalo (red de 2,4 GHz).
+3. `home/install.sh` inicia Home Assistant, Whisper, Piper y Ollama como servicios de usuario.
+4. `podman exec ollama ollama pull gemma4:12b-it-qat`
+5. Abre `http://localhost:8123`, crea el usuario y guarda un token de acceso de larga duración en `home/token`.
+6. Elige `board` en `firmware/poppy.yaml`, conecta la placa por USB y ejecuta `tests/flash.sh`.
+7. `.venv/bin/python home/add_board.py` y `.venv/bin/python home/configure.py`.
+
+Los identificadores de los aparatos (`light.lampara`, `climate.aire_acondicionado`, `vacuum.oficina_ava_pro_x`...) son los
+de esta instalación: cámbialos en `home/config/configuration.yaml`.
+
+## Pruebas
+Ninguna acciona aparatos reales, salvo `voice.py devices`.
+
+| Comando | Qué comprueba |
+|---|---|
+| `tests/validate.sh` | Las tres variantes de la placa |
+| `.venv/bin/python tests/screen.py sheet.png` | Dibujo y lógica de la pantalla, y arma una imagen con todos los estados |
+| `.venv/bin/python tests/buttons.py` | De la pantalla a Home Assistant y vuelta, con los aparatos fingidos sin conexión y el robot bloqueado |
+| `.venv/bin/python tests/voice.py orders \| assistant \| ai` | Órdenes habladas y preguntas |
+| `.venv/bin/python tests/voice.py silence \| invented` | Que el ruido nunca se convierta en una orden |
+| `podman exec -i homeassistant python3 - < tests/ir_climate.py` | Componente de aire infrarrojo, con una nube simulada |
+
+## Notas
+- La placa solo puede *pedir*: los pedidos permitidos son una lista cerrada en la automatización "Screen requests".
+- El robot no limpia mientras `input_boolean.robot_allowed` esté apagado.
+- Nunca pongas órdenes de ejemplo en el texto inicial de Whisper: las repite cuando no entiende.
+- El modelo incluido de la palabra de activación está ajustado a la voz de una persona. Para sumar otra, grábala con
+  `firmware/voice_recorder.yaml` y `tests/voice_recorder.py`, y vuelve a entrenar con
+  [microWakeWord](https://github.com/kahrendt/microWakeWord).
+- Para cambiar la voz, ejecuta `home/voice_leo.py` o `home/voice_santa.py`, pon su nombre en `home/configure.py` y
+  `home/services/piper.container`, y vuelve a ejecutar `home/install.sh` y `home/configure.py`.
+
+## Créditos
+[ESPHome](https://esphome.io), [Home Assistant](https://www.home-assistant.io),
+[Piper](https://github.com/OHF-Voice/piper1-gpl), [Whisper](https://github.com/openai/whisper),
+[Ollama](https://ollama.com), [microWakeWord](https://github.com/kahrendt/microWakeWord),
+la [voz Leo](https://huggingface.co/Dancenteno/voz-leo-piper) (Apache-2.0) y la tipografía Figtree.
+
+## Licencia
+[MIT](LICENSE). `firmware/sounds/test.flac` viene de [xiaozhi-esphome](https://github.com/RealDeco/xiaozhi-esphome) (MIT,
+© 2025 RealDeco).

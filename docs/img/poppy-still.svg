@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-14 -14 388 388" role="img" aria-label="Poppy">
+<circle cx="180" cy="180" r="192" fill="#23282C"/><circle cx="180" cy="180" r="180"/>
+<circle cx="180" cy="180" r="170" fill="none" stroke="#00DC78" stroke-width="12" opacity="0"></circle>
+<g opacity="0"><circle cx="180" cy="180" r="173" fill="none" stroke="#FFC800" stroke-width="10" stroke-dasharray="295.9 1087"></circle></g>
+<g transform="translate(0 16)" fill="#EAF6FF"><rect x="94" y="96" width="56" height="84" rx="28"></rect><rect x="210" y="96" width="56" height="84" rx="28"></rect><path d="M152 214Q180 236 208 214Q180 236 152 214Z" stroke="#EAF6FF" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"></path><path d="M150 262h13l-13 13h13" stroke="#7F919B" stroke-width="4.5" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity="0"></path><path d="M173 260h15l-15 15h15" stroke="#7F919B" stroke-width="4.5" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity="0"></path><path d="M198 257h18l-18 18h18" stroke="#7F919B" stroke-width="4.5" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity="0"></path></g>
+</svg>

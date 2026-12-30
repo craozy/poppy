@@ -1,6 +1,13 @@
-# Poppy
+<h1 align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/img/poppy-still.svg">
+    <img src="docs/img/poppy.svg" alt="Poppy" width="260">
+  </picture>
+</h1>
 
-A desk voice assistant on a Waveshare ESP32-S3-Touch-LCD-1.85C. It wakes up when called by name, controls a lamp,
+<p align="center"><b>English</b> · <a href="README.es.md">Español</a></p>
+
+Poppy is a desk voice assistant on a Waveshare ESP32-S3-Touch-LCD-1.85C. It wakes up when called by name, controls a lamp,
 two infrared ACs and a robot vacuum, and answers questions with an AI running on a PC. Speech recognition, voice and
 AI are all local.
 
@@ -26,6 +33,7 @@ Board (ESPHome) <-- WiFi --> PC: Home Assistant -> Whisper (speech to text) / Ol
 | `firmware/wake_words/` | Wake word model |
 | `home/` | Home Assistant configuration, services (Podman Quadlet) and setup scripts |
 | `tests/` | Checks and tools |
+| `docs/` | Images. `face_svg.py` builds the animation above from the firmware's own drawing code |
 
 ## Setup
 Requires Python 3.12+, Podman, and an AMD GPU for the Ollama image used here (`home/services/ollama.container`).
@@ -68,3 +76,6 @@ None of these operate real devices, except `voice.py devices`.
 [Piper](https://github.com/OHF-Voice/piper1-gpl), [Whisper](https://github.com/openai/whisper),
 [Ollama](https://ollama.com), [microWakeWord](https://github.com/kahrendt/microWakeWord),
 the [Leo voice](https://huggingface.co/Dancenteno/voz-leo-piper) (Apache-2.0) and the Figtree typeface.
+
+## License
+[MIT](LICENSE). `firmware/sounds/test.flac` comes from [xiaozhi-esphome](https://github.com/RealDeco/xiaozhi-esphome) (MIT, © 2025 RealDeco).
