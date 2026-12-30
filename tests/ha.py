@@ -1,9 +1,9 @@
 """Access to the Home Assistant API. Reads the token from home/token and never prints it."""
-import pathlib
+import os, pathlib
 import aiohttp
 
-URL = "http://127.0.0.1:8123"
-TOKEN = pathlib.Path(__file__).resolve().parent.parent / "home" / "token"
+URL = os.environ.get("POPPY_HA_URL", "http://127.0.0.1:8123")
+TOKEN = pathlib.Path(os.environ.get("POPPY_HA_TOKEN", pathlib.Path(__file__).resolve().parent.parent / "home" / "token"))
 
 
 class HA:

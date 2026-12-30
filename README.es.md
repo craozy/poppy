@@ -36,17 +36,26 @@ Placa (ESPHome) <-- WiFi --> PC: Home Assistant -> Whisper (voz a texto) / Ollam
 | `tests/` | Pruebas y herramientas |
 | `docs/` | Imágenes. `face_svg.py` arma la animación de arriba con el mismo código de dibujo de la placa |
 
-## Instalación
-Hace falta Python 3.12 o posterior, Podman y una GPU AMD para la imagen de Ollama que se usa aquí
-(`home/services/ollama.container`).
+## Instalar
+En Linux (x86-64, systemd, Python 3.12 o posterior), con la placa a mano:
 
-1. `python3 -m venv .venv && .venv/bin/pip install esphome==2026.12.3 aiohttp pyserial pillow`
-2. `cp firmware/secrets.yaml.example firmware/secrets.yaml` y complétalo (red de 2,4 GHz).
-3. `home/install.sh` inicia Home Assistant, Whisper, Piper y Ollama como servicios de usuario.
-4. `podman exec ollama ollama pull gemma4:12b-it-qat`
-5. Abre `http://localhost:8123`, crea el usuario y guarda un token de acceso de larga duración en `home/token`.
-6. Elige `board` en `firmware/poppy.yaml`, conecta la placa por USB y ejecuta `tests/flash.sh`.
-7. `.venv/bin/python home/add_board.py` y `.venv/bin/python home/configure.py`.
+```bash
+curl -fsSL https://craozy.dev/install/poppy.sh | bash
+```
+
+Descarga Poppy en `~/.local/share/poppy` y abre un instalador guiado: paquetes, WiFi de la placa, Home Assistant y su
+usuario, reconocimiento de voz, voz, IA y grabación de la placa por USB. Necesita unos 30 GB libres y no cambia nada si
+encuentra otro Home Assistant en la máquina. Una placa de video AMD o NVIDIA (con NVIDIA Container Toolkit) hace mucho
+más rápida la IA; sin una, usa el procesador. Los paquetes que falten los instala por su cuenta solo en Arch y derivados.
+
+Para ver qué haría, sin cambiar nada:
+
+```bash
+curl -fsSL https://craozy.dev/install/poppy.sh | bash -s -- --dry-run
+```
+
+`--no-board` prepara solo la PC, y `--no-ai` no descarga el modelo de IA (8 GB). Volver a ejecutarlo actualiza Poppy y
+conserva tus datos. Conectar tus propios aparatos sigue siendo manual: agrégalos en Home Assistant.
 
 Los identificadores de los aparatos (`light.lampara`, `climate.aire_acondicionado`, `vacuum.oficina_ava_pro_x`...) son los
 de esta instalación: cámbialos en `home/config/configuration.yaml`.

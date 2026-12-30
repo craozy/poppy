@@ -35,16 +35,27 @@ Board (ESPHome) <-- WiFi --> PC: Home Assistant -> Whisper (speech to text) / Ol
 | `tests/` | Checks and tools |
 | `docs/` | Images. `face_svg.py` builds the animation above from the firmware's own drawing code |
 
-## Setup
-Requires Python 3.12+, Podman, and an AMD GPU for the Ollama image used here (`home/services/ollama.container`).
+## Install
+On Linux (x86-64, systemd, Python 3.12+), with the board at hand:
 
-1. `python3 -m venv .venv && .venv/bin/pip install esphome==2026.12.3 aiohttp pyserial pillow`
-2. `cp firmware/secrets.yaml.example firmware/secrets.yaml` and fill it in (2.4 GHz network).
-3. `home/install.sh` starts Home Assistant, Whisper, Piper and Ollama as user services.
-4. `podman exec ollama ollama pull gemma4:12b-it-qat`
-5. Open `http://localhost:8123`, create the user, and save a long-lived access token in `home/token`.
-6. Set `board` in `firmware/poppy.yaml`, connect the board over USB and run `tests/flash.sh`.
-7. `.venv/bin/python home/add_board.py` and `.venv/bin/python home/configure.py`.
+```bash
+curl -fsSL https://craozy.dev/install/poppy.sh | bash
+```
+
+It downloads Poppy to `~/.local/share/poppy` and opens a guided installer: packages, WiFi for the board, Home Assistant
+and its user, speech recognition, voice, the AI, and flashing the board over USB. It needs about 30 GB free and changes
+nothing if it finds another Home Assistant on the machine. An AMD or NVIDIA card (with the NVIDIA container toolkit)
+makes the AI much faster; without one it uses the processor. Missing packages are only installed for you on Arch and
+derivatives.
+
+To see what it would do, without changing anything:
+
+```bash
+curl -fsSL https://craozy.dev/install/poppy.sh | bash -s -- --dry-run
+```
+
+`--no-board` sets up only the PC, and `--no-ai` skips the AI model (8 GB). Running it again updates Poppy and keeps your data.
+Pairing your own devices is still manual: add them in Home Assistant.
 
 Device entity IDs (`light.lampara`, `climate.aire_acondicionado`, `vacuum.oficina_ava_pro_x`...) are the ones from this
 installation: change them in `home/config/configuration.yaml`.

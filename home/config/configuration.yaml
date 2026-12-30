@@ -46,7 +46,7 @@ template:
         unique_id: screen_robot
         # "unknown" is normal while the robot sleeps in its dock, but does not prove it.
         state: >-
-          {% set s = states('vacuum.oficina_ava_pro_x') %}
+          {% set s = 'unavailable' if states['vacuum.oficina_ava_pro_x'] is none else states('vacuum.oficina_ava_pro_x') %}
           {{ {'cleaning': 'on|Limpiando', 'returning': 'off|Volviendo', 'docked': 'off|En la base',
               'paused': 'off|En pausa', 'error': 'bad|Con problema', 'unavailable': 'bad|Sin señal'}.get(s, 'off|En reposo') }}
 
