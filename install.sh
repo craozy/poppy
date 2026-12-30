@@ -13,14 +13,20 @@ units=~/.config/containers/systemd
 
 die() { echo; echo "Error: $*" >&2; exit 1; }
 step() { echo; echo "── $*"; }
-ask() { local r; read -rp "$1" r || die "no hay teclado para responder."; echo "$r"; }
-yes_no() { [[ $(ask "$1 [S/n] ") != [nN]* ]]; }
-secret() { local a b; while :; do
-  read -rsp "$1: " a || die "no hay teclado para responder."; echo >&2
-  [ ${#a} -ge 8 ] || { echo "Tiene que tener 8 caracteres o más." >&2; continue; }
-  [ "${2:-}" = once ] && break
-  read -rsp "Repítela: " b; echo >&2; [ "$a" = "$b" ] && break; echo "No coinciden." >&2
-done; printf '%s' "$a"; }
+# Answers go in $answer, not through $(...): there a missing keyboard would pass for an empty answer.
+ask() { read -rp "$1" answer || die "no hay teclado para responder."; }
+yes_no() { ask "$1 [S/n] "; [[ $answer != [nN]* ]]; }
+ask_secret() { # text [once]
+  local again
+  while :; do
+    read -rsp "$1: " answer || die "no hay teclado para responder."; echo
+    [ ${#answer} -ge 8 ] || { echo "Tiene que tener 8 caracteres o más."; continue; }
+    [ "${2:-}" = once ] && return
+    read -rsp "Repítela: " again || die "no hay teclado para responder."; echo
+    [ "$answer" = "$again" ] && return
+    echo "No coinciden."
+  done
+}
 wait_port() { for _ in $(seq "$2"); do (: < "/dev/tcp/127.0.0.1/$1") 2>/dev/null && return; sleep 2; done; return 1; }
 
 board=1 ai=1 dry=0
@@ -66,24 +72,25 @@ fi
 # --- Questions first, so the long part runs unattended ---
 if [ $board = 1 ] && [ ! -e firmware/secrets.yaml ]; then
   step "WiFi para la placa (tiene que ser de 2,4 GHz)"
-  ssid=$(ask "Nombre de la red: "); [ -n "$ssid" ] || die "falta el nombre de la red."
-  pass=$(secret "Contraseña de la red" once)
+  ask "Nombre de la red: "; ssid=$answer; [ -n "$ssid" ] || die "falta el nombre de la red."
+  ask_secret "Contraseña de la red" once; pass=$answer
   (umask 077; SSID=$ssid PASS=$pass KEY=$(openssl rand -base64 32) OTA=$(openssl rand -hex 16) python3 - > firmware/secrets.yaml <<'P'
 import json, os
 for k, v in (("wifi_ssid", "SSID"), ("wifi_password", "PASS"), ("api_key", "KEY"), ("ota_password", "OTA")):
     print(f"{k}: {json.dumps(os.environ[v], ensure_ascii=False)}")
 P
-  ); unset pass
+  ); unset pass answer
 fi
 if [ $board = 1 ]; then
   echo; echo "Versión de la placa (figura en la parte de atrás): 1) V2 o Rev2.0   2) V1.2   3) V1"
-  case $(ask "¿Cuál es? [1] ") in 2) variant=v1-2 ;; 3) variant=v1 ;; *) variant=v2 ;; esac
-  sed -i "s/^  board: .*/  board: $variant/" firmware/poppy.yaml
+  ask "¿Cuál es? [1] "
+  case $answer in 2) variant=v1-2 ;; 3) variant=v1 ;; *) variant=v2 ;; esac
+  sed -i "s/^  board: v[0-9-]*$/  board: $variant/" firmware/poppy.yaml
 fi
 if [ ! -s home/token ]; then
   step "Tu usuario para Home Assistant"
-  name=$(ask "Tu nombre: "); user=$(ask "Usuario: "); [ -n "$user" ] || die "falta el usuario."
-  password=$(secret "Contraseña")
+  ask "Tu nombre: "; name=$answer; ask "Usuario: "; user=$answer; [ -n "$user" ] || die "falta el usuario."
+  ask_secret "Contraseña"; password=$answer
 fi
 
 step "Preparando las herramientas"
@@ -95,7 +102,7 @@ home/install.sh
 
 if [ ! -s home/token ]; then
   step "Configurando Home Assistant"
-  printf '%s\n' "${name:-$user}" "$user" "$password" | .venv/bin/python home/onboard.py; unset password
+  printf '%s\n' "${name:-$user}" "$user" "$password" | .venv/bin/python home/onboard.py; unset password answer
 fi
 
 if [ $ai = 1 ]; then
@@ -107,7 +114,7 @@ fi
 
 if [ $board = 1 ]; then
   step "Grabando la placa"
-  while [ ! -e /dev/ttyACM0 ]; do ask "Conecta la placa por USB y pulsa Enter: " >/dev/null; sleep 2; done
+  while [ ! -e /dev/ttyACM0 ]; do ask "Conecta la placa por USB y pulsa Enter: "; sleep 2; done
   if [ ! -w /dev/ttyACM0 ]; then
     echo "Tu usuario no puede usar el puerto USB. Le doy permiso hasta que la desconectes."
     sudo setfacl -m "u:$USER:rw" /dev/ttyACM0
